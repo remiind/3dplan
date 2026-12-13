@@ -19,7 +19,7 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
   - Antippen schaltet, langes Drücken bzw. Rechtsklick öffnet die Details.
 - **Ansichten**: Editor, Split (2D-Editor und 3D nebeneinander, 3D aktualisiert sich beim Zeichnen), 3D und Live.
 - **Mehrere Etagen** mit eigener Bodenhöhe, Wandhöhe und Wandstärke. In 3D einzeln oder alle gestapelt.
-- **Mehrere Grundrisse**, Export und Import als JSON, Rückgängig/Wiederholen, automatisches Speichern.
+- **Mehrere Grundrisse**, Export und Import als JSON, **Import aus NeonPlan 3D**, Rückgängig/Wiederholen, automatisches Speichern.
 - **Look** wie Bridge/Note: dunkel und ruhig mit Neon-Kanten und Glüheffekt. Alternativ gibt es einen hellen Look.
 - Läuft komplett lokal: keine Cloud, kein Konto. Die Daten liegen in `/config/.storage/plan3d.plans`, Bilder in `/config/plan3d/`.
 
@@ -45,6 +45,18 @@ Manuell geht es auch: den Ordner `custom_components/plan3d` nach `/config/custom
 3. Jedem Raum rechts einen **HA-Bereich** geben und **Geräte aus Bereich übernehmen** klicken, oder Objekte aus der Bibliothek platzieren und die Entität zuordnen.
 4. **Fenster und Türen** in die Nähe einer Wand setzen: Sie rasten ein und schneiden die Wand in 3D aus. Dann den Fenster-/Türkontakt zuordnen.
 5. Über **Split** oder **3D** das Ergebnis ansehen.
+
+### Von NeonPlan 3D umziehen
+
+Grundriss-Menü (⋯ neben dem Plan) → **NeonPlan 3D importieren**. Folgende Dateien werden erkannt:
+
+- **Vollbackup** aus NeonPlan (enthält alle Pläne und die Grundrissbilder). Diese Variante ist empfohlen.
+- **Export** eines einzelnen Plans (ohne Grundrissbild)
+- die Speicherdatei `/config/.storage/neonplan3d.building` (bzw. `neonplan3d.building.<id>` für weitere Pläne)
+
+Übernommen werden Etagen (Bodenhöhe, Wandhöhe), Räume mit HA-Bereich, Fenster/Türen/Garagentore samt Kontakt, Öffnungsrichtung und Anschlag, Möbel und Lampen samt Entitäten sowie Sensoren und Geräte-Pins. Ein Präsenzsensor wird zusätzlich als Raum-Anwesenheit gesetzt. Jeder NeonPlan-Plan wird ein eigener Grundriss mit dem Zusatz „(NeonPlan)“, dein bestehender Plan bleibt unangetastet.
+
+Nicht übernommen werden freistehende Wände, Dach, Außenbereiche, Pool- und Energiegeräte sowie Module. Was übersprungen wurde, zeigt die Meldung nach dem Import. Möbeltypen ohne Entsprechung werden zu einem Quader, sofern ihnen eine Entität zugeordnet ist, sonst weggelassen.
 
 ### Tastenkürzel im Editor
 

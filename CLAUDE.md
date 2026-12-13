@@ -18,8 +18,9 @@ frontend/src/               Quellcode des Frontends (Lit + three.js, esbuild)
   view3d.js                 <p3d-view3d>: Lit-Hülle um Scene3D
   panel.js                  <plan3d-panel>: Panel mit Editor/Split/3D/Live, Undo, Autosave
   card.js                   <plan3d-card> + <plan3d-card-editor>
+  neonplan.js               Import von NeonPlan 3D (Export, Vollbackup, .storage) → 3DPlan-Plan
   entity-picker.js, icons.js, theme.js
-frontend/dev/               Testseite mit simuliertem hass (fakehass.js) + Beispielwohnung
+frontend/dev/               Testseite mit simuliertem hass (fakehass.js) + Beispielwohnung, neonplan-sample.json (Vollbackup-Testdatei)
 tests/                      pytest gegen echtes Test-HA (pytest-homeassistant-custom-component)
 ```
 
@@ -33,6 +34,10 @@ Plan → `floors[]` → `rooms[]` (Polygon `points` in Metern, `area_id`, `prese
 - Version an drei Stellen: `manifest.json`, `const.py` (`VERSION`), `frontend/package.json`.
 - Tests: `pytest -q` (Backend). Frontend über `frontend/dev/index.html` im Headless-Chrome prüfen (WebGL braucht `--use-angle=swiftshader --enable-unsafe-swiftshader`).
 - Cache-Busting: Das Modul wird mit `?v=<sha1 der Datei>` eingebunden, Updates kommen also ohne Browser-Cache-Probleme an.
+
+## NeonPlan-Import (0.2.0)
+
+Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neonplan3d/schema.py`, `frontend/src/model.ts`, `transfer.ts`): Gebäude `{version:1, floors[], settings}`; Floor mit `elevation`, `height`, `rooms[]` (Punkte `[x,z]`), `openings[]` (`room_id`, `edge`, `offset` = Abstand der **Mitte** vom Kantenanfang, `width`, `sill`, `height`, `type` door|window|garage, `hinge`, `swing` in|out, `contact`/`cover`/`tilt`), `furniture[]` (`type`, `x`, `z` = Mitte, `rotation` in Grad, `w,d,h`, `entity`, optional `y`), `placements[]` (Geräte-Pins mit `entity_id`, `x`, `z`, `y`), `background` (`image_id`, `x`, `z`, `width` in m). Gleiche Achsen und Drehrichtung wie 3DPlan, Möbelfront ebenfalls bei +z. Bilder stehen nur im Vollbackup (`images`: id → Data-URL). Entitäten `"none"` = bewusst keine. Die Öffnungsrichtung wird über die Lage der Raummitte zur Wandnormale bestimmt (`invert`).
 
 ## Stolpersteine (gelernt)
 

@@ -1,0 +1,511 @@
+{
+ "format": "neonplan3d-backup",
+ "version": 2,
+ "building": {
+  "version": 1,
+  "floors": [
+   {
+    "id": "eg",
+    "name": "Erdgeschoss",
+    "elevation": 0,
+    "height": 2.6,
+    "cut_height": 1.15,
+    "rooms": [
+     {
+      "id": "wohnen",
+      "name": "Wohnzimmer",
+      "area_id": "wohnzimmer",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        6,
+        0
+       ],
+       [
+        6,
+        4.5
+       ],
+       [
+        0,
+        4.5
+       ]
+      ],
+      "floor_material": "wood"
+     },
+     {
+      "id": "kueche",
+      "name": "K\u00fcche",
+      "area_id": "kueche",
+      "points": [
+       [
+        6,
+        0
+       ],
+       [
+        10,
+        0
+       ],
+       [
+        10,
+        4.5
+       ],
+       [
+        6,
+        4.5
+       ]
+      ],
+      "floor_material": "wood"
+     },
+     {
+      "id": "flur",
+      "name": "Flur",
+      "area_id": null,
+      "points": [
+       [
+        0,
+        4.5
+       ],
+       [
+        10,
+        4.5
+       ],
+       [
+        10,
+        6
+       ],
+       [
+        4,
+        6
+       ],
+       [
+        4,
+        7.5
+       ],
+       [
+        0,
+        7.5
+       ]
+      ],
+      "floor_material": "oak"
+     }
+    ],
+    "openings": [
+     {
+      "id": "o1",
+      "room_id": "wohnen",
+      "edge": 0,
+      "offset": 3,
+      "width": 1.4,
+      "type": "window",
+      "sill": 0.9,
+      "height": 1.3,
+      "hinge": "left",
+      "contact": "binary_sensor.fenster_wohnzimmer",
+      "tilt": null
+     },
+     {
+      "id": "o2",
+      "room_id": "wohnen",
+      "edge": 1,
+      "offset": 3.5,
+      "width": 0.9,
+      "type": "door",
+      "sill": 0,
+      "height": 2.05,
+      "hinge": "right",
+      "swing": "in",
+      "contact": "binary_sensor.tuer_bad"
+     },
+     {
+      "id": "o3",
+      "room_id": "wohnen",
+      "edge": 3,
+      "offset": 2.2,
+      "width": 0.9,
+      "type": "window",
+      "sill": 0,
+      "height": 2.1,
+      "hinge": "left",
+      "contact": null
+     },
+     {
+      "id": "o4",
+      "room_id": "kueche",
+      "edge": 1,
+      "offset": 2,
+      "width": 1.0,
+      "type": "window",
+      "sill": 1.0,
+      "height": 1.2,
+      "contact": "binary_sensor.fenster_kueche",
+      "sensor": "contact_tilt",
+      "tilt": null
+     },
+     {
+      "id": "o5",
+      "room_id": "flur",
+      "edge": 0,
+      "offset": 2,
+      "width": 0.85,
+      "type": "door",
+      "sill": 0,
+      "height": 2.05,
+      "swing": "out",
+      "contact": null
+     },
+     {
+      "id": "o6",
+      "room_id": "x",
+      "edge": 0,
+      "offset": 1,
+      "width": 1,
+      "type": "door",
+      "sill": 0,
+      "height": 2,
+      "wall": "w1"
+     }
+    ],
+    "furniture": [
+     {
+      "id": "f1",
+      "type": "sofa_l",
+      "x": 3,
+      "z": 3.5,
+      "rotation": 180,
+      "w": 2.6,
+      "d": 1.8,
+      "h": 0.82,
+      "variant": null
+     },
+     {
+      "id": "f2",
+      "type": "lamp_ceiling",
+      "x": 3,
+      "z": 2.2,
+      "rotation": 0,
+      "w": 0.5,
+      "d": 0.5,
+      "h": 0.1,
+      "variant": null,
+      "entity": "light.wohnzimmer_decke",
+      "name": "Deckenlampe"
+     },
+     {
+      "id": "f3",
+      "type": "led_strip",
+      "x": 3,
+      "z": 0.4,
+      "rotation": 0,
+      "w": 1.8,
+      "d": 0.03,
+      "h": 0.02,
+      "variant": null,
+      "entity": "light.wohnzimmer_strip"
+     },
+     {
+      "id": "f4",
+      "type": "tv_wall",
+      "x": 3,
+      "z": 0.08,
+      "rotation": 0,
+      "w": 1.45,
+      "d": 0.06,
+      "h": 0.84,
+      "variant": null,
+      "entity": "remote.raum_wohnzimmer_iotfernseher"
+     },
+     {
+      "id": "f5",
+      "type": "kitchen",
+      "x": 8,
+      "z": 0.31,
+      "rotation": 0,
+      "w": 3.6,
+      "d": 0.62,
+      "h": 0.92,
+      "variant": null
+     },
+     {
+      "id": "f6",
+      "type": "kitchen_wall",
+      "x": 8,
+      "z": 0.2,
+      "rotation": 0,
+      "w": 3.6,
+      "d": 0.35,
+      "h": 0.7,
+      "variant": null
+     },
+     {
+      "id": "f7",
+      "type": "fridge",
+      "x": 9.65,
+      "z": 2.2,
+      "rotation": 270,
+      "w": 0.6,
+      "d": 0.65,
+      "h": 1.85,
+      "variant": null
+     },
+     {
+      "id": "f8",
+      "type": "led_strip",
+      "x": 8,
+      "z": 0.7,
+      "rotation": 0,
+      "w": 3.4,
+      "d": 0.03,
+      "h": 0.02,
+      "variant": null,
+      "entity": "light.raum_kuche_iotlightstripkuechenboden"
+     },
+     {
+      "id": "f9",
+      "type": "pool_pump",
+      "x": 1,
+      "z": 7,
+      "rotation": 0,
+      "w": 0.5,
+      "d": 0.5,
+      "h": 0.5,
+      "variant": null
+     },
+     {
+      "id": "f10",
+      "type": "table_round",
+      "x": 7.5,
+      "z": 3,
+      "rotation": 0,
+      "w": 1.1,
+      "d": 1.1,
+      "h": 0.75,
+      "variant": null
+     }
+    ],
+    "placements": [
+     {
+      "entity_id": "binary_sensor.iotpresencewohnzimmer",
+      "x": 5.7,
+      "z": 0.3,
+      "y": 2.2,
+      "rotation": 0
+     },
+     {
+      "entity_id": "sensor.wohnzimmer_temperatur",
+      "x": 0.2,
+      "z": 2,
+      "y": 1.5
+     },
+     {
+      "entity_id": "switch.raum_zwischenraum_iotshellyzwischenraumlampe",
+      "x": 2,
+      "z": 5.2,
+      "y": null
+     }
+    ],
+    "background": {
+     "image_id": "img_eg",
+     "x": -0.5,
+     "z": -0.5,
+     "width": 11,
+     "opacity": 0.35,
+     "rotation": 0
+    },
+    "walls": [
+     {
+      "id": "w1"
+     }
+    ]
+   },
+   {
+    "id": "og",
+    "name": "Obergeschoss",
+    "elevation": 2.85,
+    "height": 2.5,
+    "cut_height": 1.1,
+    "rooms": [
+     {
+      "id": "schlafen",
+      "name": "Schlafzimmer",
+      "area_id": null,
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        5,
+        0
+       ],
+       [
+        5,
+        4.5
+       ],
+       [
+        0,
+        4.5
+       ]
+      ],
+      "floor_material": "wood"
+     },
+     {
+      "id": "bad",
+      "name": "Bad",
+      "area_id": "bad",
+      "points": [
+       [
+        5,
+        0
+       ],
+       [
+        8,
+        0
+       ],
+       [
+        8,
+        4.5
+       ],
+       [
+        5,
+        4.5
+       ]
+      ],
+      "floor_material": "wood"
+     }
+    ],
+    "openings": [
+     {
+      "id": "x1",
+      "room_id": "bad",
+      "edge": 3,
+      "offset": 2.2,
+      "width": 0.8,
+      "type": "door",
+      "sill": 0,
+      "height": 2.0,
+      "swing": "in",
+      "contact": null
+     }
+    ],
+    "furniture": [
+     {
+      "id": "b1",
+      "type": "bed",
+      "x": 2.5,
+      "z": 2.8,
+      "rotation": 180,
+      "w": 1.8,
+      "d": 2.05,
+      "h": 0.9,
+      "variant": null
+     },
+     {
+      "id": "b2",
+      "type": "bathtub",
+      "x": 6.5,
+      "z": 3.9,
+      "rotation": 0,
+      "w": 1.7,
+      "d": 0.75,
+      "h": 0.58,
+      "variant": null
+     },
+     {
+      "id": "b3",
+      "type": "wc",
+      "x": 7.6,
+      "z": 1,
+      "rotation": 270,
+      "w": 0.38,
+      "d": 0.6,
+      "h": 0.8,
+      "variant": null
+     }
+    ],
+    "placements": [],
+    "background": null
+   }
+  ],
+  "settings": {
+   "wall_exterior": 0.24,
+   "wall_interior": 0.12,
+   "grid": 0.05
+  }
+ },
+ "main": {
+  "name": "Haus",
+  "icon": null,
+  "site": null
+ },
+ "plans": [
+  {
+   "id": "p2",
+   "name": "Garage",
+   "building": {
+    "version": 1,
+    "floors": [
+     {
+      "id": "g",
+      "name": "Garage",
+      "elevation": 0,
+      "height": 2.4,
+      "cut_height": 1,
+      "rooms": [
+       {
+        "id": "gar",
+        "name": "Garage",
+        "area_id": null,
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          3.5,
+          0
+         ],
+         [
+          3.5,
+          6
+         ],
+         [
+          0,
+          6
+         ]
+        ],
+        "floor_material": "wood"
+       }
+      ],
+      "openings": [
+       {
+        "id": "gd",
+        "room_id": "gar",
+        "edge": 2,
+        "offset": 1.75,
+        "width": 2.5,
+        "type": "garage",
+        "sill": 0,
+        "height": 2.1
+       }
+      ],
+      "furniture": [],
+      "placements": [],
+      "background": null
+     }
+    ],
+    "settings": {
+     "wall_exterior": 0.24,
+     "wall_interior": 0.12,
+     "grid": 0.05
+    }
+   }
+  }
+ ],
+ "packs": [],
+ "images": {
+  "img_eg": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMTAwIiBoZWlnaHQ9IjUwMCI+PHJlY3Qgd2lkdGg9IjExMDAiIGhlaWdodD0iNTAwIiBmaWxsPSIjZmZmIi8+PGcgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjEyIiBmaWxsPSJub25lIj48cmVjdCB4PSI1MCIgeT0iNTAiIHdpZHRoPSI2MDAiIGhlaWdodD0iNDUwIi8+PHJlY3QgeD0iNjUwIiB5PSI1MCIgd2lkdGg9IjQwMCIgaGVpZ2h0PSI0NTAiLz48L2c+PC9zdmc+"
+ }
+}

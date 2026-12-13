@@ -20,6 +20,7 @@ import {
   uid,
 } from './model.js';
 import { activate, api, areaOfEntity, canToggle, entitiesInArea, friendlyName, listAreas, moreInfo, domainOf } from './ha.js';
+import { convertNeonPlan, readNeonPlanFile, skippedSummary } from './neonplan.js';
 import './plan2d.js';
 import './view3d.js';
 import './entity-picker.js';
@@ -437,6 +438,50 @@ export class Plan3DPanel extends LitElement {
     input.click();
   }
 
+  /** NeonPlan-3D-Export, Vollbackup oder .storage-Datei übernehmen (jeder Plan wird ein eigener Grundriss). */
+  _importNeonPlan() {
+    this._menu = false;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json,*';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        this._showToast('Lese NeonPlan-Datei …', 20000);
+        const { buildings, images } = readNeonPlanFile(JSON.parse(await file.text()));
+        // Grundrissbilder aus dem Vollbackup hochladen
+        const backgrounds = {};
+        const needed = new Set(buildings.flatMap((b) => (b.building.floors || []).map((f) => f.background?.image_id).filter(Boolean)));
+        for (const id of needed) {
+          const dataUrl = images[id];
+          if (!dataUrl) continue;
+          const dim = await imageSize(dataUrl);
+          const ext = (/^data:image\/(\w+)/.exec(dataUrl)?.[1] || 'png').replace('jpeg', 'jpg');
+          backgrounds[id] = { url: await api.upload(this.hass, `neonplan-${id}.${ext}`, dataUrl), ...dim };
+        }
+        let firstId = null;
+        const notes = [];
+        for (const entry of buildings) {
+          const { plan, stats } = convertNeonPlan(entry.building, { name: `${entry.name} (NeonPlan)`, hass: this.hass, backgrounds });
+          await api.save(this.hass, plan);
+          firstId ||= plan.id;
+          notes.push(`${plan.name}: ${stats.rooms} Räume, ${stats.openings} Fenster/Türen, ${stats.items} Objekte`);
+          const sk = skippedSummary(stats);
+          if (sk) notes.push(`übersprungen: ${sk}`);
+        }
+        this._plans = (await api.list(this.hass)).plans;
+        if (firstId) await this._loadPlan(firstId);
+        const missingBg = needed.size - Object.keys(backgrounds).length;
+        if (missingBg > 0) notes.push('Grundrissbilder sind nur im Vollbackup enthalten');
+        this._showToast(`Importiert. ${notes.join(' · ')}`, 9000);
+      } catch (e) {
+        this._showToast(`NeonPlan-Import fehlgeschlagen: ${e?.message || e}`, 7000);
+      }
+    };
+    input.click();
+  }
+
   _uploadBackground() {
     const input = document.createElement('input');
     input.type = 'file';
@@ -620,6 +665,7 @@ export class Plan3DPanel extends LitElement {
                       <button @click=${this._renamePlan}>${icon('edit')} Umbenennen</button>
                       <button @click=${this._exportPlan}>${icon('download')} Exportieren (JSON)</button>
                       <button @click=${this._importPlan}>${icon('upload')} Importieren (JSON)</button>
+                      <button @click=${this._importNeonPlan}>${icon('upload')} NeonPlan 3D importieren</button>
                       <div class="sep"></div>
                       <button class="danger" @click=${this._deletePlan}>${icon('trash')} Löschen</button>
                     </div>`
@@ -1488,6 +1534,15 @@ export class Plan3DPanel extends LitElement {
       }
     `,
   ];
+}
+
+function imageSize(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth || 1000, height: img.naturalHeight || 800 });
+    img.onerror = () => resolve({ width: 1000, height: 800 });
+    img.src = src;
+  });
 }
 
 /** Bild einlesen, große Rasterbilder verkleinern (Websocket-Limit, Ladezeit). */
