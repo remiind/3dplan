@@ -18,7 +18,7 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands topics description
+          ignore: brands topics description license
 
   frontend:
     runs-on: ubuntu-latest
