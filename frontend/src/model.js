@@ -75,7 +75,10 @@ export const CATALOG = [
   // Öffnungen (z = Brüstungshöhe)
   { type: 'window', kind: 'window', cat: 'opening', label: 'Fenster', w: 1.2, d: 0.12, h: 1.3, z: 0.9, color: '#7dcfff' },
   { type: 'window_tall', kind: 'window', cat: 'opening', label: 'Balkontür', w: 0.9, d: 0.12, h: 2.1, z: 0, color: '#7dcfff' },
-  { type: 'door', kind: 'door', cat: 'opening', label: 'Tür', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#c49a6c' },
+  { type: 'door', kind: 'door', cat: 'opening', label: 'Innentür', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#c49a6c' },
+  { type: 'passage', kind: 'door', cat: 'opening', label: 'Durchgang', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#8a90a2' },
+  { type: 'front_door', kind: 'door', cat: 'opening', label: 'Haustür', w: 1.0, d: 0.12, h: 2.1, z: 0, color: '#c49a6c' },
+  { type: 'patio_door', kind: 'door', cat: 'opening', label: 'Terrassentür', w: 1.0, d: 0.12, h: 2.15, z: 0, color: '#7dcfff' },
 
   // Sensoren & Geräte
   { type: 'presence', kind: 'sensor', cat: 'sensor', label: 'Präsenzsensor', w: 0.12, d: 0.12, h: 0.08, z: 2.0, color: '#73daca', show: 'person' },
@@ -94,7 +97,11 @@ export const ENTITY_DOMAINS = {
   door: ['binary_sensor', 'lock', 'cover', 'input_boolean'],
   sensor: ['binary_sensor', 'sensor', 'switch', 'climate', 'fan', 'input_boolean', 'device_tracker', 'person'],
   room: ['binary_sensor', 'input_boolean'],
+  cover: ['cover'],
 };
+
+/** Türtypen, die in 3D sichtbar sind. Innentüren und Durchgänge sind nur eine Öffnung in der Wand. */
+export const VISIBLE_DOORS = new Set(['front_door', 'patio_door']);
 
 // ---------------------------------------------------------------------------
 // Fabriken
@@ -131,6 +138,7 @@ export function newRoom(points, name = 'Raum', color = null) {
     color: color || PALETTE[Math.floor(Math.random() * 8)].value,
     area_id: null,
     presence: null,
+    cover: null,
   };
 }
 
@@ -153,7 +161,7 @@ export function newItem(type, x, y, floor) {
     color: c.color,
     entity: null,
   };
-  if (c.kind === 'window') Object.assign(item, { open_style: 'tilt', hinge: 'left', invert: false });
+  if (c.kind === 'window') Object.assign(item, { open_style: c.type === 'window_tall' ? 'swing' : 'tilt', hinge: 'left', invert: false, cover: null });
   if (c.kind === 'door') Object.assign(item, { hinge: 'left', invert: false });
   if (c.kind === 'light') item.glow = '#ffd9a0';
   if (c.kind === 'sensor') item.show = c.show || 'dot';
@@ -330,6 +338,21 @@ export function openingsOnWall(wall, items, thickness) {
     res.push({ s, e, z0: it.z, z1: it.z + it.h, item: it });
   }
   return res.sort((o1, o2) => o1.s - o2.s);
+}
+
+/** Räume, an deren Rand ein Fenster bzw. eine Tür sitzt. */
+export function roomsOfOpening(floor, it) {
+  const tol = Math.max(floor.wall_thickness ?? 0.12, 0.08) + 0.02;
+  return floor.rooms.filter((r) =>
+    r.points.some((a, i) => projectToSegment([it.x, it.y], a, r.points[(i + 1) % r.points.length]).dist <= tol),
+  );
+}
+
+/** Rollo eines Fensters: eigenes Rollo oder das Rollo eines angrenzenden Raums. */
+export function windowCover(floor, it) {
+  if (it.kind !== 'window') return null;
+  if (it.cover) return it.cover;
+  return roomsOfOpening(floor, it).find((r) => r.cover)?.cover || null;
 }
 
 /** Nächste Wandkante zu einem Punkt (für das Einrasten von Fenstern und Türen). */

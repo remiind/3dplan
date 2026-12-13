@@ -905,6 +905,7 @@ export class Plan3DPanel extends LitElement {
         ${this._select('Home-Assistant-Bereich', r, 'area_id', [[null, '– kein Bereich –'], ...areas.map((x) => [x.area_id, x.name])])}
         <button class="btn wide" ?disabled=${!r.area_id} @click=${() => this._importAreaDevices(r)}>${icon('bulb', 15)} Geräte aus Bereich übernehmen</button>
         ${this._entity('Anwesenheit (Raum leuchtet, Figur erscheint)', r, 'presence', ENTITY_DOMAINS.room)}
+        ${this._entity('Rollo (wird an allen Fenstern des Raums gezeigt)', r, 'cover', ENTITY_DOMAINS.cover)}
       </section>
       <section>
         <h4>Eckpunkte</h4>
@@ -977,6 +978,10 @@ export class Plan3DPanel extends LitElement {
         <h4>Aussehen</h4>
         ${this._color('Farbe', it, 'color')}
         ${it.kind === 'light' ? this._color('Leuchtfarbe, wenn die Entität keine Farbe meldet', it, 'glow') : nothing}
+        ${it.kind === 'window' ? this._entity('Eigenes Rollo (sonst das des Raums)', it, 'cover', ENTITY_DOMAINS.cover) : nothing}
+        ${it.kind === 'door' && !['front_door', 'patio_door'].includes(it.type)
+          ? html`<div class="muted small">Innentüren und Durchgänge sind in 3D nur eine Öffnung in der Wand. Sichtbar sind Haus- und Terrassentüren.</div>`
+          : nothing}
         ${it.kind === 'window'
           ? html`${this._select('Öffnet', it, 'open_style', [['tilt', 'Kippen'], ['swing', 'Drehen']])}
               ${it.open_style === 'swing' ? this._select('Anschlag', it, 'hinge', [['left', 'Links'], ['right', 'Rechts']]) : nothing}

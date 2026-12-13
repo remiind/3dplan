@@ -8,7 +8,9 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 
 - **Editor** im Seitenleisten-Panel: Räume als Rechteck oder Polygon zeichnen, Eckpunkte ziehen, neue Punkte auf Kanten einfügen, Raster und Einrasten an Ecken anderer Räume, Maße der Wände direkt am Raum.
 - **Grundriss-Import**: PNG, JPG, WebP oder SVG hochladen, Maßstab über eine bekannte Strecke kalibrieren, Deckkraft, Versatz und Drehung einstellen.
-- **Bibliothek**: die wichtigsten Möbel (Sofa, Sessel, Betten, Tische, Stuhl, Schreibtisch, Schrank, Regal, Lowboard, Fernseher, Küchenzeile, Kühlschrank, Badewanne, Dusche, WC, Waschbecken, Pflanze, Teppich, Quader), Lampen (Decke, Pendel, Spot, Steh- und Tischlampe, LED-Strip, Akzentlicht), Fenster, Balkontür, Tür sowie Präsenz-, Bewegungs- und Temperatursensoren.
+- **Bibliothek**: die wichtigsten Möbel (Sofa, Sessel, Betten, Tische, Stuhl, Schreibtisch, Schrank, Regal, Lowboard, Fernseher, Küchenzeile, Kühlschrank, Badewanne, Dusche, WC, Waschbecken, Pflanze, Teppich, Quader), Lampen (Decke, Pendel, Spot, Steh- und Tischlampe, LED-Strip, Akzentlicht), Fenster, Balkontür, Türen (Innentür, Durchgang, Haustür, Terrassentür) sowie Präsenz-, Bewegungs- und Temperatursensoren.
+- **Türen**: Innentüren und Durchgänge sind in 3D nur eine Öffnung in der Wand, damit der Blick frei bleibt. Haus- und Terrassentüren werden mit Türblatt angezeigt und gehen bei Kontakt auf.
+- **Rollos**: Ein Raum kann ein Rollo (`cover`) haben. Es fährt an allen Fenstern des Raums entsprechend der Position herunter. Einzelne Fenster können ein eigenes Rollo bekommen.
 - **Maße für alles**: Breite, Tiefe, Höhe, Höhe im Raum (Unterkante über dem Boden bzw. Brüstungshöhe), Position und Drehung, per Ziehen (Griffe zum Drehen und Skalieren) oder als Zahl.
 - **Entitäten zuordnen** über eine Suche. Mit „Geräte aus Bereich übernehmen“ legt 3DPlan Lampen und Sensoren eines HA-Bereichs automatisch im Raum an.
 - **Live**:
@@ -55,7 +57,7 @@ Grundriss-Menü (⋯ neben dem Plan) → **NeonPlan 3D importieren**. Folgende D
 - **Export** eines einzelnen Plans (ohne Grundrissbild)
 - die Speicherdatei `/config/.storage/neonplan3d.building` (bzw. `neonplan3d.building.<id>` für weitere Pläne)
 
-Übernommen werden Etagen (Bodenhöhe, Wandhöhe), Räume mit HA-Bereich, Fenster/Türen/Garagentore samt Kontakt, Öffnungsrichtung und Anschlag, Möbel und Lampen samt Entitäten sowie Sensoren und Geräte-Pins. Ein Präsenzsensor wird zusätzlich als Raum-Anwesenheit gesetzt. Jeder NeonPlan-Plan wird ein eigener Grundriss mit dem Zusatz „(NeonPlan)“, dein bestehender Plan bleibt unangetastet.
+Übernommen werden Etagen (Bodenhöhe, Wandhöhe), Räume mit HA-Bereich, Fenster samt Kontakt und Rollo, Türen und Garagentore samt Kontakt, Öffnungsrichtung und Anschlag (Türen in Außenwänden werden zu Haustüren, die übrigen zu Innentüren), Möbel und Lampen samt Entitäten sowie Sensoren und Geräte-Pins. Ein Präsenzsensor wird zusätzlich als Raum-Anwesenheit gesetzt. Jeder NeonPlan-Plan wird ein eigener Grundriss mit dem Zusatz „(NeonPlan)“, dein bestehender Plan bleibt unangetastet.
 
 Nicht übernommen werden freistehende Wände, Dach, Außenbereiche, Pool- und Energiegeräte sowie Module. Was übersprungen wurde, zeigt die Meldung nach dem Import. Möbeltypen ohne Entsprechung werden zu einem Quader, sofern ihnen eine Entität zugeordnet ist, sonst weggelassen.
 

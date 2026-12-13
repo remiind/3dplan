@@ -142,15 +142,19 @@ export function convertNeonPlan(b, { name = 'NeonPlan', hass = null, backgrounds
       const rot = (Math.atan2(dir[1], dir[0]) * 180) / Math.PI;
       const isWindow = o.type === 'window';
       const sill = num(o.sill, 0);
-      const type = isWindow ? (sill < 0.15 ? 'window_tall' : 'window') : 'door';
+      // Tür in einer Außenwand (Kante gehört zu keinem anderen Raum) = Haustür, sonst Innentür
+      const exterior = !floorRoomsShareEdge(nf, rooms, room, a, bb);
+      const type = isWindow ? (sill < 0.15 ? 'window_tall' : 'window') : o.type === 'garage' || exterior ? 'front_door' : 'door';
       const it = newItem(type, round(cx), round(cy), floor);
       it.rot = round(((rot % 360) + 360) % 360, 1);
       it.w = round(num(o.width, it.w));
       it.h = round(num(o.height, it.h));
       it.z = isWindow ? round(sill) : 0;
       it.d = thickness;
-      it.name = isWindow ? (type === 'window_tall' ? 'Balkontür' : 'Fenster') : o.type === 'garage' ? 'Garagentor' : 'Tür';
-      it.entity = noEntity(o.contact) || noEntity(o.cover) || noEntity(o.tilt);
+      it.name = isWindow ? (type === 'window_tall' ? 'Balkontür' : 'Fenster') : o.type === 'garage' ? 'Garagentor' : catalogEntry(type).label;
+      it.entity = noEntity(o.contact) || noEntity(o.tilt);
+      if (isWindow && noEntity(o.cover)) it.cover = noEntity(o.cover);
+      else if (!it.entity) it.entity = noEntity(o.cover);
       it.hinge = o.hinge === 'right' ? 'right' : 'left';
       // Bei 3DPlan schwingt das Blatt zur lokalen +y-Seite (Normale (-sin, cos)); "in" = in den eigenen Raum
       const c = centroid(room.points);
@@ -244,6 +248,25 @@ export function skippedSummary(stats) {
   return Object.entries(counts)
     .map(([k, v]) => (v > 1 ? `${v}× ${k}` : k))
     .join(', ');
+}
+
+/** Liegt die Kante a-b (teilweise) auch auf dem Rand eines anderen Raums? */
+function floorRoomsShareEdge(nf, rooms, room, a, b) {
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  for (const r of rooms.values()) {
+    if (r === room) continue;
+    const pts = r.points;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % pts.length];
+      const dx = q[0] - p[0];
+      const dy = q[1] - p[1];
+      const len2 = dx * dx + dy * dy || 1e-9;
+      const t = Math.max(0, Math.min(1, ((mid[0] - p[0]) * dx + (mid[1] - p[1]) * dy) / len2));
+      if (Math.hypot(mid[0] - (p[0] + t * dx), mid[1] - (p[1] + t * dy)) < 0.2) return true;
+    }
+  }
+  return false;
 }
 
 function insidePoly([x, y], pts) {

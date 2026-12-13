@@ -8,11 +8,12 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { centroid, deriveWalls, openingsOnWall, pointInPolygon, projectToSegment, roomAt, viewBounds } from './model.js';
-import { domainOf, formatState, isActive, isUnavailable, lightInfo, hexToRgb } from './ha.js';
+import { VISIBLE_DOORS, centroid, deriveWalls, openingsOnWall, pointInPolygon, projectToSegment, roomAt, viewBounds, windowCover } from './model.js';
+import { coverClosed, domainOf, formatState, isActive, isUnavailable, lightInfo, hexToRgb } from './ha.js';
 import { SCENE_THEMES } from './theme.js';
 
 const DEG = Math.PI / 180;
+const it_isStrip = (it) => it.type === 'strip';
 const MAX_POINT_LIGHTS = 14;
 
 const col = (hex) => new THREE.Color(hex);
@@ -53,6 +54,43 @@ function floorGradient() {
   floorTexture = new THREE.CanvasTexture(c);
   floorTexture.colorSpace = THREE.SRGBColorSpace;
   return floorTexture;
+}
+
+// Lichtschein am Boden: läuft weich ins Transparente aus (kein hartes Oval)
+let haloTexture = null;
+function haloGradient() {
+  if (haloTexture) return haloTexture;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grd.addColorStop(0.25, 'rgba(255,255,255,0.45)');
+  grd.addColorStop(0.6, 'rgba(255,255,255,0.12)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  haloTexture = new THREE.CanvasTexture(c);
+  haloTexture.colorSpace = THREE.SRGBColorSpace;
+  return haloTexture;
+}
+
+// Rollo-Lamellen als wiederholte Streifen
+let slatTexture = null;
+function slatPattern() {
+  if (slatTexture) return slatTexture;
+  const c = document.createElement('canvas');
+  c.width = 8;
+  c.height = 32;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 8, 32);
+  g.fillStyle = '#9aa0b0';
+  g.fillRect(0, 26, 8, 6);
+  slatTexture = new THREE.CanvasTexture(c);
+  slatTexture.wrapS = slatTexture.wrapT = THREE.RepeatWrapping;
+  slatTexture.colorSpace = THREE.SRGBColorSpace;
+  return slatTexture;
 }
 
 /** Vertikaler Farbverlauf über Vertex-Farben (unten dunkler, oben heller). */
@@ -195,7 +233,7 @@ export class Scene3D {
     this.plan = null;
     this.floorId = 'all';
     this.selection = null;
-    this.dyn = { lights: [], openings: [], screens: [], sensors: [], rooms: [], people: [] };
+    this.dyn = { lights: [], openings: [], screens: [], sensors: [], rooms: [], people: [], shutters: [] };
     this.visible = true;
     this._needsRender = true;
     this._raf = 0;
@@ -376,7 +414,7 @@ export class Scene3D {
       if (o.isCSS2DObject) o.element.remove();
     });
     this.root.clear();
-    this.dyn = { lights: [], openings: [], screens: [], sensors: [], rooms: [], people: [] };
+    this.dyn = { lights: [], openings: [], screens: [], sensors: [], rooms: [], people: [], shutters: [] };
     this._selBox = null;
   }
 
@@ -678,7 +716,7 @@ export class Scene3D {
     }
 
     if (it.kind === 'light') return this._buildLight(floor, it, group, mats, pick, allowPointLight);
-    if (it.kind === 'window' || it.kind === 'door') return this._buildOpening(it, group, pick);
+    if (it.kind === 'window' || it.kind === 'door') return this._buildOpening(floor, it, group, pick);
     if (it.kind === 'sensor') return this._buildSensor(floor, it, group, mats, pick);
     return null;
   }
@@ -732,16 +770,25 @@ export class Scene3D {
 
     let point = null;
     if (allowPointLight && it.entity) {
-      point = new THREE.PointLight(0xffd9a0, 0, it.type === 'strip' ? 4 : 6, 1.6);
+      // geringe Abnahme + große Reichweite = gleichmäßiger im Raum verteilt
+      point = new THREE.PointLight(0xffd9a0, 0, it.type === 'strip' ? 5 : 9, 1.1);
       point.position.copy(bulbPos);
       group.add(point);
       group.userData.hasPointLight = true;
     }
     // weicher Lichtkegel am Boden für Strips/Leuchten (sieht im Neon-Look gut aus)
-    const haloMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
-    const haloR = it.type === 'strip' ? Math.max(0.4, W / 2 + 0.3) : it.type === 'ceiling' || it.type === 'pendant' ? 1.0 : 0.6;
-    const halo = new THREE.Mesh(new THREE.CircleGeometry(1, 32), haloMat);
-    halo.scale.set(haloR, it.type === 'strip' ? 0.45 : haloR, 1);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xffd9a0,
+      map: haloGradient(),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ceilingLike = ['ceiling', 'pendant', 'spot'].includes(it.type);
+    const haloR = it.type === 'strip' ? Math.max(0.6, W / 2 + 0.6) : ceilingLike ? 2.4 : 1.3;
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMat);
+    halo.scale.set(haloR, it.type === 'strip' ? 0.9 : haloR, 1);
     halo.rotation.x = -Math.PI / 2;
     halo.position.set(0, -it.z + 0.012, it.type === 'strip' ? 0.2 : 0);
     group.add(halo);
@@ -750,11 +797,14 @@ export class Scene3D {
     return group;
   }
 
-  _buildOpening(it, group, pick) {
+  _buildOpening(floor, it, group, pick) {
+    // Innentüren und Durchgänge bleiben unsichtbar: nur der Ausschnitt in der Wand
+    if (it.kind === 'door' && !VISIBLE_DOORS.has(it.type)) return group;
     const W = it.w;
     const H = it.h;
     const D = Math.max(0.05, it.d);
     const fr = 0.05;
+    const glassDoor = it.kind === 'door' && it.type === 'patio_door';
     const frameMat = this.theme.furnitureMode === 'neon'
       ? new THREE.MeshStandardMaterial({ color: lerpHex(this.theme.floor, it.color, 0.35), roughness: 0.6 })
       : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
@@ -788,12 +838,14 @@ export class Scene3D {
       }
       pivot.add(sash);
     } else {
-      leafMat = this.theme.furnitureMode === 'neon'
-        ? new THREE.MeshStandardMaterial({ color: lerpHex(this.theme.floor, it.color, 0.3), roughness: 0.7, emissive: 0x000000 })
-        : new THREE.MeshStandardMaterial({ color: col(it.color), roughness: 0.7, emissive: 0x000000 });
+      leafMat = glassDoor
+        ? this._glassMat()
+        : this.theme.furnitureMode === 'neon'
+          ? new THREE.MeshStandardMaterial({ color: lerpHex(this.theme.floor, it.color, 0.3), roughness: 0.7, emissive: 0x000000 })
+          : new THREE.MeshStandardMaterial({ color: col(it.color), roughness: 0.7, emissive: 0x000000 });
       const lw = W - fr * 2;
       const lh = H - fr;
-      const leafGeo = boxGeo(lw, lh, 0.04, -hingeSign * (lw / 2), lh / 2, 0);
+      const leafGeo = boxGeo(lw, lh, glassDoor ? 0.015 : 0.04, -hingeSign * (lw / 2), lh / 2, 0);
       const leaf = new THREE.Mesh(leafGeo, leafMat);
       leaf.userData.pick = pick;
       pivot.position.set(hingeSign * (W / 2 - fr), 0, 0);
@@ -811,6 +863,31 @@ export class Scene3D {
       entry.maxAngle = 1.35 * hingeSign * dirSign;
     }
     if (it.entity) this.dyn.openings.push(entry);
+
+    // Rollo: fährt von oben über das Fenster (eigenes oder das Rollo des Raums)
+    const cover = windowCover(floor, it);
+    if (cover) {
+      const sw = W - fr * 2;
+      const sh = H - fr * 2;
+      const tex = slatPattern().clone();
+      tex.needsUpdate = true;
+      tex.repeat.set(1, sh / 0.06);
+      const mat = new THREE.MeshStandardMaterial({
+        color: this.theme.furnitureMode === 'neon' ? 0x6b7390 : 0xd8dce8,
+        map: tex,
+        roughness: 0.8,
+      });
+      const geo = boxGeo(sw, sh, 0.03, 0, -sh / 2, 0); // Oberkante bei y=0, wächst nach unten
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.pick = { type: 'item', id: it.id, entity: cover };
+      const holder = new THREE.Group();
+      holder.position.set(0, H - fr, D / 2 + 0.03);
+      holder.add(mesh);
+      holder.scale.y = 0.001;
+      holder.visible = false;
+      group.add(holder);
+      this.dyn.shutters.push({ it, cover, holder, current: 0, target: 0 });
+    }
     return group;
   }
 
@@ -907,7 +984,7 @@ export class Scene3D {
       const c = new THREE.Color(...info.rgb);
       if (info.on) {
         L.mat.emissive.copy(c);
-        L.mat.emissiveIntensity = (neon ? 1.6 : 1.2) * info.level;
+        L.mat.emissiveIntensity = (it_isStrip(L.it) ? 0.75 : neon ? 1.1 : 0.9) * info.level;
         L.mat.color.copy(c).multiplyScalar(0.6);
       } else {
         L.mat.emissive.setRGB(0, 0, 0);
@@ -915,10 +992,10 @@ export class Scene3D {
       }
       if (L.point) {
         L.point.color.copy(c);
-        L.point.intensity = info.on ? (neon ? 2.2 : 1.6) * info.level : 0;
+        L.point.intensity = info.on ? (it_isStrip(L.it) ? 0.6 : neon ? 1.1 : 0.9) * info.level : 0;
       }
       L.haloMat.color.copy(c);
-      L.haloMat.opacity = info.on ? (neon ? 0.2 : 0.12) * info.level : 0;
+      L.haloMat.opacity = info.on ? (neon ? 0.22 : 0.14) * info.level : 0;
     }
 
     for (const R of this.dyn.rooms) {
@@ -953,6 +1030,8 @@ export class Scene3D {
       }
     }
 
+    for (const R of this.dyn.shutters) R.target = coverClosed(hass, R.cover);
+
     for (const S of this.dyn.screens) {
       const on = isActive(hass, S.it.entity);
       S.mat.emissive.set(on ? 0x7aa2f7 : 0x000000);
@@ -981,6 +1060,15 @@ export class Scene3D {
         busy = true;
       } else O.current = O.target;
       O.pivot.rotation[O.axis] = O.current;
+    }
+    for (const R of this.dyn.shutters) {
+      const d = R.target - R.current;
+      if (Math.abs(d) > 0.003) {
+        R.current += d * Math.min(1, k * 0.6);
+        busy = true;
+      } else R.current = R.target;
+      R.holder.visible = R.current > 0.01;
+      R.holder.scale.y = Math.max(0.001, R.current);
     }
     for (const P of this.dyn.people) {
       const d = P.target - P.shown;

@@ -26,7 +26,7 @@ tests/                      pytest gegen echtes Test-HA (pytest-homeassistant-cu
 
 ## Datenmodell (Kurzform)
 
-Plan → `floors[]` → `rooms[]` (Polygon `points` in Metern, `area_id`, `presence`) und `items[]` (`kind` furniture|light|window|door|sensor, `type` aus `CATALOG`, `x,y` Mitte, `w,d,h`, `z` = Höhe über Boden, `rot` in Grad, `entity`). 2D: x rechts, y unten; 3D: y(2D) → z, Höhe → y. Die Front von Möbeln zeigt bei rot=0 nach +y (unten). Wände werden nicht gespeichert, sondern aus den Raumkanten abgeleitet (`deriveWalls`, kollineare Kanten werden verschmolzen). Fenster/Türen in Wandnähe schneiden die Wand aus (`openingsOnWall`).
+Plan → `floors[]` → `rooms[]` (Polygon `points` in Metern, `area_id`, `presence`, `cover` = Rollo für alle Fenster des Raums) und `items[]` (`kind` furniture|light|window|door|sensor, `type` aus `CATALOG`, `x,y` Mitte, `w,d,h`, `z` = Höhe über Boden, `rot` in Grad, `entity`). 2D: x rechts, y unten; 3D: y(2D) → z, Höhe → y. Die Front von Möbeln zeigt bei rot=0 nach +y (unten). Wände werden nicht gespeichert, sondern aus den Raumkanten abgeleitet (`deriveWalls`, kollineare Kanten werden verschmolzen). Fenster/Türen in Wandnähe schneiden die Wand aus (`openingsOnWall`).
 
 ## Arbeitsweise
 
@@ -38,6 +38,12 @@ Plan → `floors[]` → `rooms[]` (Polygon `points` in Metern, `area_id`, `prese
 ## NeonPlan-Import (0.2.0)
 
 Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neonplan3d/schema.py`, `frontend/src/model.ts`, `transfer.ts`): Gebäude `{version:1, floors[], settings}`; Floor mit `elevation`, `height`, `rooms[]` (Punkte `[x,z]`), `openings[]` (`room_id`, `edge`, `offset` = Abstand der **Mitte** vom Kantenanfang, `width`, `sill`, `height`, `type` door|window|garage, `hinge`, `swing` in|out, `contact`/`cover`/`tilt`), `furniture[]` (`type`, `x`, `z` = Mitte, `rotation` in Grad, `w,d,h`, `entity`, optional `y`), `placements[]` (Geräte-Pins mit `entity_id`, `x`, `z`, `y`), `background` (`image_id`, `x`, `z`, `width` in m). Gleiche Achsen und Drehrichtung wie 3DPlan, Möbelfront ebenfalls bei +z. Bilder stehen nur im Vollbackup (`images`: id → Data-URL). Entitäten `"none"` = bewusst keine. Die Öffnungsrichtung wird über die Lage der Raummitte zur Wandnormale bestimmt (`invert`).
+
+## Türen, Rollos, Licht (0.4.0)
+
+- Türtypen: `door` (Innentür), `passage` (Durchgang), `front_door` (Haustür), `patio_door` (Terrassentür, Glasblatt). In 3D sichtbar sind nur `VISIBLE_DOORS` (Haus- und Terrassentür), alle anderen schneiden nur die Wand aus. Im 2D-Editor bleiben alle sichtbar.
+- Rollos: `windowCover(floor, it)` = eigenes `it.cover` oder das `cover` eines angrenzenden Raums (`roomsOfOpening`: Raumkante näher als Wandstärke). `coverClosed()` → 0 offen … 1 zu (aus `current_position`, sonst Zustand). 3D: Lamellen-Textur, die vom Fenstersturz nach unten wächst (animiert).
+- Licht: Bodenschein mit radialer Alpha-Textur (`haloGradient`) statt Kreisfläche mit fester Deckkraft – sonst entsteht ein hartes Oval. PointLights mit großer Reichweite und geringer Abnahme (gleichmäßiger), niedrige Emissive-Werte, Bloom-Schwelle 0,42.
 
 ## Stolpersteine (gelernt)
 

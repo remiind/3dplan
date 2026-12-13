@@ -17,6 +17,9 @@ export function makeHass(onUpdate) {
     'binary_sensor.iotpresencewohnzimmer': st('binary_sensor.iotpresencewohnzimmer', 'on', { friendly_name: 'Präsenz Wohnzimmer', device_class: 'occupancy' }),
     'binary_sensor.iotmovementkueche': st('binary_sensor.iotmovementkueche', 'off', { friendly_name: 'Bewegung Küche', device_class: 'motion' }),
     'sensor.wohnzimmer_temperatur': st('sensor.wohnzimmer_temperatur', '21.4', { friendly_name: 'Temperatur Wohnzimmer', unit_of_measurement: '°C', device_class: 'temperature' }),
+    'cover.rollo_wohnzimmer': st('cover.rollo_wohnzimmer', 'open', { friendly_name: 'Rollo Wohnzimmer', current_position: 35 }),
+    'cover.rollo_kueche': st('cover.rollo_kueche', 'closed', { friendly_name: 'Rollo Küche', current_position: 0 }),
+    'binary_sensor.haustuer': st('binary_sensor.haustuer', 'on', { friendly_name: 'Haustür', device_class: 'door' }),
     'remote.raum_wohnzimmer_iotfernseher': st('remote.raum_wohnzimmer_iotfernseher', 'on', { friendly_name: 'Fernseher' }),
   };
   const areas = {
@@ -98,8 +101,8 @@ export function samplePlan() {
     floors: [{
       id: 'floor_eg', name: 'Erdgeschoss', elevation: 0, wall_height: 2.5, wall_thickness: 0.12, background: null,
       rooms: [
-        { id: 'r_wz', name: 'Wohnzimmer', points: [[0, 0], [5.2, 0], [5.2, 4.4], [0, 4.4]], color: '#7aa2f7', area_id: 'wohnzimmer', presence: 'binary_sensor.iotpresencewohnzimmer' },
-        { id: 'r_ku', name: 'Küche', points: [[5.2, 0], [8.4, 0], [8.4, 3.0], [5.2, 3.0]], color: '#ff9e64', area_id: 'kueche', presence: null },
+        { id: 'r_wz', name: 'Wohnzimmer', points: [[0, 0], [5.2, 0], [5.2, 4.4], [0, 4.4]], color: '#7aa2f7', area_id: 'wohnzimmer', presence: 'binary_sensor.iotpresencewohnzimmer', cover: 'cover.rollo_wohnzimmer' },
+        { id: 'r_ku', name: 'Küche', points: [[5.2, 0], [8.4, 0], [8.4, 3.0], [5.2, 3.0]], color: '#ff9e64', area_id: 'kueche', presence: null, cover: 'cover.rollo_kueche' },
         { id: 'r_zw', name: 'Zwischenraum', points: [[5.2, 3.0], [8.4, 3.0], [8.4, 4.4], [5.2, 4.4]], color: '#9ece6a', area_id: null, presence: null },
         { id: 'r_bad', name: 'Bad', points: [[5.2, 4.4], [8.4, 4.4], [8.4, 7.0], [5.2, 7.0]], color: '#73daca', area_id: 'bad', presence: null },
         { id: 'r_sz', name: 'Schlafzimmer', points: [[0, 4.4], [5.2, 4.4], [5.2, 8.2], [0, 8.2]], color: '#bb9af7', area_id: null, presence: null },
@@ -131,6 +134,9 @@ export function samplePlan() {
         it({ id: 's_bed', kind: 'furniture', type: 'bed', name: 'Bett', x: 2.6, y: 7.1, w: 1.8, d: 2.1, h: 0.9, rot: 180, color: '#8a90a2' }),
         it({ id: 's_wr', kind: 'furniture', type: 'wardrobe', name: 'Schrank', x: 0.4, y: 6.3, w: 2.0, d: 0.6, h: 2.2, rot: 90, color: '#d8dce8' }),
         it({ id: 's_door', kind: 'door', type: 'door', name: 'Tür SZ', x: 4.2, y: 4.4, w: 0.85, d: 0.12, h: 2.05, z: 0, rot: 0, color: '#c49a6c', hinge: 'right' }),
+        it({ id: 'h_door', kind: 'door', type: 'front_door', name: 'Haustür', x: 8.4, y: 3.7, w: 1.0, d: 0.12, h: 2.1, z: 0, rot: 90, color: '#c49a6c', hinge: 'left', invert: true, entity: 'binary_sensor.haustuer' }),
+        it({ id: 't_door', kind: 'door', type: 'patio_door', name: 'Terrassentür', x: 2.6, y: 8.2, w: 1.1, d: 0.12, h: 2.15, z: 0, rot: 0, color: '#7dcfff', hinge: 'right' }),
+        it({ id: 'p_pass', kind: 'door', type: 'passage', name: 'Durchgang', x: 6.8, y: 3.0, w: 1.0, d: 0.12, h: 2.05, z: 0, rot: 0, color: '#8a90a2' }),
         it({ id: 's_temp', kind: 'sensor', type: 'climate', name: 'Temperatur', x: 0.15, y: 1.0, w: 0.08, d: 0.08, h: 0.08, z: 1.5, color: '#ff9e64', show: 'value', entity: 'sensor.wohnzimmer_temperatur' }),
       ],
     }],

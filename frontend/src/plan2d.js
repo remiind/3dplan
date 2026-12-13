@@ -15,8 +15,9 @@ import {
   roomAt,
   round,
   snap,
+  windowCover,
 } from './model.js';
-import { isActive, isUnavailable, lightInfo, rgbToCss, formatState, domainOf } from './ha.js';
+import { coverClosed, isActive, isUnavailable, lightInfo, rgbToCss, formatState, domainOf } from './ha.js';
 
 const DEG = Math.PI / 180;
 
@@ -729,15 +730,28 @@ export class Plan2D extends LitElement {
         const open = live && isActive(this.hass, it.entity);
         const c = open ? '#ff9e64' : stroke;
         const th = Math.max(it.d, 0.08);
+        const cover = windowCover(this.floor, it);
+        const closed = live && cover ? coverClosed(this.hass, cover) : 0;
         body = svg`
           <rect x=${-it.w / 2} y=${-th / 2} width=${it.w} height=${th} fill=${this.theme === 'day' ? '#ffffff' : '#13141c'} stroke=${c} stroke-width="1.3" vector-effect="non-scaling-stroke" />
           <line x1=${-it.w / 2} y1="0" x2=${it.w / 2} y2="0" stroke=${c} stroke-width="1.3" vector-effect="non-scaling-stroke" />
+          ${closed > 0.02
+            ? svg`<rect x=${-it.w / 2} y=${-th / 2} width=${it.w} height=${th} fill="#8a90a2" opacity=${0.25 + 0.7 * closed} />
+                <line x1=${-it.w / 2} y1="0" x2=${-it.w / 2 + it.w * closed} y2="0" stroke="#c0caf5" stroke-width="2.5" vector-effect="non-scaling-stroke" />`
+            : nothing}
+          ${!live && cover ? svg`<circle cx=${it.w / 2 - 0.08} cy="0" r="0.05" fill="#8a90a2" />` : nothing}
           ${open
             ? svg`<path d="M ${-it.w / 2} 0 L ${-it.w / 2 + 0.1} ${it.invert ? -0.35 : 0.35} L ${it.w / 2 - 0.1} ${it.invert ? -0.35 : 0.35} L ${it.w / 2} 0" fill="none" stroke=${c} stroke-dasharray="3 2" stroke-width="1.2" vector-effect="non-scaling-stroke" />`
             : nothing}`;
         break;
       }
       case 'door': {
+        if (it.type === 'passage') {
+          const th = Math.max(it.d, 0.08);
+          body = svg`<rect x=${-it.w / 2} y=${-th / 2} width=${it.w} height=${th} fill=${this.theme === 'day' ? '#ffffff' : '#13141c'}
+            stroke=${stroke} stroke-opacity="0.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />`;
+          break;
+        }
         const open = live ? isActive(this.hass, it.entity) : true;
         const hs = it.hinge === 'right' ? 1 : -1;
         const ds = it.invert ? -1 : 1;
@@ -748,9 +762,11 @@ export class Plan2D extends LitElement {
         const ey = ds * L * Math.sin(ang);
         const c = live && open ? '#ff9e64' : stroke;
         const th = Math.max(it.d, 0.08);
+        const heavy = it.type === 'front_door';
+        const glass = it.type === 'patio_door';
         body = svg`
-          <rect x=${-it.w / 2} y=${-th / 2} width=${it.w} height=${th} fill=${this.theme === 'day' ? '#ffffff' : '#13141c'} stroke="none" />
-          <line x1=${hx} y1="0" x2=${ex} y2=${ey} stroke=${c} stroke-width="2" vector-effect="non-scaling-stroke" />
+          <rect x=${-it.w / 2} y=${-th / 2} width=${it.w} height=${th} fill=${glass ? '#7dcfff' : this.theme === 'day' ? '#ffffff' : '#13141c'} fill-opacity=${glass ? 0.25 : 1} stroke="none" />
+          <line x1=${hx} y1="0" x2=${ex} y2=${ey} stroke=${c} stroke-width=${heavy ? 3.2 : 2} stroke-opacity=${it.type === 'door' && live ? 0.55 : 1} vector-effect="non-scaling-stroke" />
           ${!live
             ? svg`<path d="M ${hx - hs * L} 0 A ${L} ${L} 0 0 ${hs * ds > 0 ? 0 : 1} ${hx} ${ds * L}" fill="none" stroke=${c} stroke-opacity="0.45" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />`
             : nothing}`;

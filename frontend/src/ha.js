@@ -35,6 +35,16 @@ export function isActive(hass, entityId) {
   }
 }
 
+/** Wie weit ein Rollo geschlossen ist: 0 = offen, 1 = ganz unten. */
+export function coverClosed(hass, entityId) {
+  const so = stateObj(hass, entityId);
+  if (!so) return 0;
+  const pos = so.attributes?.current_position;
+  if (typeof pos === 'number') return Math.max(0, Math.min(1, 1 - pos / 100));
+  if (so.state === 'closed' || so.state === 'closing') return 1;
+  return 0;
+}
+
 export const isUnavailable = (hass, entityId) => {
   const so = stateObj(hass, entityId);
   return !!entityId && (!so || so.state === 'unavailable');
