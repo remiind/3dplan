@@ -45,8 +45,8 @@ const TYPE_MAP = {
   lamp_bollard: ['bulb', 0],
   lamp_garden: ['bulb', 0],
   sofa: ['sofa', 0],
-  sofa_l: ['sofa', 0],
-  sofa_u: ['sofa', 0],
+  sofa_l: ['sofa_l_left', 0],
+  sofa_u: ['sofa_l_left', 0],
   armchair: ['armchair', 0],
   stool: ['box', 0],
   coffee_table: ['coffee_table', 0],
@@ -92,6 +92,9 @@ const TYPE_MAP = {
   aquarium: ['aquarium', 0],
   side_table: ['side_table', 0],
   picture: ['picture', 1.3],
+  radiator: ['radiator', 0.12],
+  towel_radiator: ['towel_radiator', 0.2],
+  piano: ['piano', 0],
 };
 
 const LIGHTISH = new Set(['light']);

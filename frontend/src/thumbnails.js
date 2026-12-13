@@ -148,7 +148,7 @@ function renderOne(type, themeName) {
   } else if (!opening) {
     it.z = 0;
   }
-  if (it.screen || entry.screen) it.entity = 'media_player.vorschau';
+  if (entry.screen || type.startsWith('echo')) it.entity = 'media_player.vorschau';
   // in 3D ausgeblendete Türen trotzdem zeigen: Innentür wie Haustür, Durchgang nur als Ausschnitt
   const buildIt = { ...it };
   if (it.kind === 'door' && type === 'door') buildIt.type = 'front_door';
@@ -168,7 +168,7 @@ function renderOne(type, themeName) {
     L.halo?.parent?.remove(L.halo); // sonst zählt der große Bodenschein zum Bildausschnitt
   }
   for (const S of b.dyn.screens) {
-    S.mat.emissive.set(0x3d59a1);
+    S.mat.emissive.set(S.glowPart ? S.color : 0x3d59a1);
     S.mat.emissiveIntensity = 1;
   }
 

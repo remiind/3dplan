@@ -20,6 +20,8 @@ export function makeHass(onUpdate) {
     'cover.rollo_wohnzimmer': st('cover.rollo_wohnzimmer', 'open', { friendly_name: 'Rollo Wohnzimmer', current_position: 35 }),
     'cover.rollo_kueche': st('cover.rollo_kueche', 'closed', { friendly_name: 'Rollo Küche', current_position: 0 }),
     'binary_sensor.haustuer': st('binary_sensor.haustuer', 'on', { friendly_name: 'Haustür', device_class: 'door' }),
+    'media_player.echo_wohnzimmer': st('media_player.echo_wohnzimmer', 'playing', { friendly_name: 'Echo Wohnzimmer' }),
+    'climate.heizung_wohnzimmer': st('climate.heizung_wohnzimmer', 'heat', { friendly_name: 'Heizung Wohnzimmer', hvac_action: 'heating', current_temperature: 21.4 }),
     'remote.raum_wohnzimmer_iotfernseher': st('remote.raum_wohnzimmer_iotfernseher', 'on', { friendly_name: 'Fernseher' }),
   };
   const areas = {
@@ -108,7 +110,7 @@ export function samplePlan() {
         { id: 'r_sz', name: 'Schlafzimmer', points: [[0, 4.4], [5.2, 4.4], [5.2, 8.2], [0, 8.2]], color: '#bb9af7', area_id: null, presence: null },
       ],
       items: [
-        it({ id: 'i_sofa', kind: 'furniture', type: 'sofa', name: 'Sofa', x: 2.4, y: 3.6, w: 2.4, d: 0.95, h: 0.85, rot: 180, color: '#5b6577' }),
+        it({ id: 'i_sofa', kind: 'furniture', type: 'sofa_l', name: 'L-Couch', x: 2.5, y: 3.35, w: 2.7, d: 1.5, h: 0.85, rot: 180, color: '#5b6577' }),
         it({ id: 'i_ct', kind: 'furniture', type: 'coffee_table', name: 'Couchtisch', x: 2.4, y: 2.5, w: 1.1, d: 0.6, h: 0.42, color: '#c49a6c' }),
         it({ id: 'i_lb', kind: 'furniture', type: 'sideboard', name: 'Lowboard', x: 2.4, y: 0.35, w: 1.8, d: 0.4, h: 0.5, color: '#5b6577' }),
         it({ id: 'i_tv', kind: 'furniture', type: 'tv', name: 'Fernseher', x: 2.4, y: 0.32, w: 1.45, d: 0.06, h: 0.84, z: 0.55, color: '#1a1b26', entity: 'remote.raum_wohnzimmer_iotfernseher' }),
@@ -141,6 +143,9 @@ export function samplePlan() {
         it({ id: 'd_tp', kind: 'furniture', type: 'table_plant', name: 'Tischpflanze', x: 6.6, y: 2.0, w: 0.2, d: 0.2, h: 0.3, z: 0.75, color: '#9ece6a' }),
         it({ id: 's_dog', kind: 'furniture', type: 'dog_bed', name: 'Hundekörbchen', x: 4.3, y: 7.6, w: 0.8, d: 0.6, h: 0.22, rot: 90, color: '#c49a6c' }),
         it({ id: 's_ns', kind: 'furniture', type: 'nightstand', name: 'Nachttisch', x: 1.4, y: 7.9, w: 0.45, d: 0.4, h: 0.5, rot: 180, color: '#c49a6c' }),
+        it({ id: 'e_dot', kind: 'furniture', type: 'echo_dot4', name: 'Echo Wohnzimmer', x: 3.1, y: 0.35, w: 0.1, d: 0.1, h: 0.09, z: 0.5, color: '#3b4261', entity: 'media_player.echo_wohnzimmer' }),
+        it({ id: 'h_wz', kind: 'furniture', type: 'radiator', name: 'Heizkörper WZ', x: 0.12, y: 2.0, w: 1.0, d: 0.1, h: 0.6, z: 0.15, rot: 90, color: '#e8ebf3', entity: 'climate.heizung_wohnzimmer' }),
+        it({ id: 'fb_wz', kind: 'furniture', type: 'window_sill', name: 'Fensterbank', x: 0.12, y: 2.0, w: 1.5, d: 0.22, h: 0.03, z: 0.88, rot: 90, color: '#d8dce8' }),
         it({ id: 's_temp', kind: 'sensor', type: 'climate', name: 'Temperatur', x: 0.15, y: 1.0, w: 0.08, d: 0.08, h: 0.08, z: 1.5, color: '#ff9e64', show: 'value', entity: 'sensor.wohnzimmer_temperatur' }),
       ],
     }],

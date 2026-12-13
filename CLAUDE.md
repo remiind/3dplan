@@ -51,6 +51,8 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 - Katalog-Einträge haben `cats: [...]` (Mehrfachzuordnung), Reihenfolge der Kategorien = `CATEGORIES`. Die erste Kategorie ist die „Hauptkategorie“ (Optgroup im Typ-Feld).
 - Möbelmodelle in `furnitureParts(type, W, D, H)`: `body`/`soft` nehmen die Möbelfarbe, `extra` sind Teile mit eigener Farbe (`{geo, color, kind}`, kind solid|water|mirror|glass), z. B. Töpfe, Stämme, Wasser, Dart-Ringe. Hilfen `pose()` (drehen Z→X→Y, dann verschieben) und `blade()` (Blatt ab y=0).
 - Vorschaubilder: `thumbnails.js` baut jedes Objekt über `Object.create(Scene3D.prototype)` mit eigenem `theme/plan/dyn/root` und rendert es mit einem eigenen kleinen Renderer (alpha, preserveDrawingBuffer) als Data-URL. Erzeugt wird nur, was gerade sichtbar ist (offene Kategorie/Suche), in Paketen von ~24 ms; danach wird der Renderer freigegeben. Lampen „an“ ohne Bodenschein (der Bodenschein muss aus dem Baum, sonst zählt er zum Ausschnitt), Innentür wird wie Haustür gezeigt, Fenster/Türen in einem Wandstück.
+- Leuchtteile (0.6.0): `p.glow` in `furnitureParts` (Lichtring der Echos, Heizkörperplatte/-stäbe). Farbe aus `CATALOG[].glow`, an/aus über `glowActive()` in `ha.js`: Mediaplayer nur bei `playing` (Echos sind sonst immer `idle`), Klima nur bei `hvac_action: heating` (ohne Attribut: Zustand `heat`).
+- L-Couch `sofa_l` (Ecke rechts) / `sofa_l_left` (Ecke links): Ecksofa mit Lehne hinten und an der Eckseite, wie NeonPlans `sofa_l` (dort Ecke links → Import auf `sofa_l_left`).
 - Neue Möbeltypen brauchen: Katalog-Eintrag, Modell in `furnitureParts`, ggf. 2D-Symbol in `plan2d.js` (`_furnitureSymbol`) und Zuordnung in `neonplan.js` (`TYPE_MAP`).
 
 ## Stolpersteine (gelernt)

@@ -49,11 +49,16 @@ export const CATEGORIES = [
 export const CATALOG = [
   // Wohnzimmer
   { type: 'sofa', kind: 'furniture', cats: ['living'], label: 'Sofa', w: 2.2, d: 0.95, h: 0.85, color: '#5b6577' },
+  { type: 'sofa_l', kind: 'furniture', cats: ['living'], label: 'L-Couch rechts', w: 2.7, d: 1.9, h: 0.85, color: '#5b6577' },
+  { type: 'sofa_l_left', kind: 'furniture', cats: ['living'], label: 'L-Couch links', w: 2.7, d: 1.9, h: 0.85, color: '#5b6577' },
   { type: 'armchair', kind: 'furniture', cats: ['living'], label: 'Sessel', w: 0.9, d: 0.9, h: 0.85, color: '#5b6577' },
   { type: 'tv', kind: 'furniture', cats: ['living', 'bedroom'], label: 'Fernseher', w: 1.45, d: 0.06, h: 0.84, z: 0.55, color: '#1a1b26', screen: true },
   { type: 'aquarium', kind: 'furniture', cats: ['living', 'decor'], label: 'Aquarium', w: 1.0, d: 0.4, h: 1.25, color: '#3b4261' },
   { type: 'dartboard', kind: 'furniture', cats: ['living', 'decor'], label: 'Dartscheibe', w: 0.45, d: 0.05, h: 0.45, z: 1.5, color: '#1a1b26' },
   { type: 'dog_bed', kind: 'furniture', cats: ['living', 'bedroom'], label: 'Hundekörbchen', w: 0.8, d: 0.6, h: 0.22, color: '#c49a6c' },
+  { type: 'piano', kind: 'furniture', cats: ['living'], label: 'Klavier', w: 1.5, d: 0.6, h: 1.25, color: '#1a1b26' },
+  { type: 'radiator', kind: 'furniture', cats: ['living', 'bedroom', 'bath', 'sensor'], label: 'Heizkörper', w: 1.0, d: 0.1, h: 0.6, z: 0.15, color: '#e8ebf3', glow: '#ff9e64' },
+  { type: 'window_sill', kind: 'furniture', cats: ['opening', 'living'], label: 'Fensterbank', w: 1.4, d: 0.25, h: 0.03, z: 0.88, color: '#d8dce8' },
   { type: 'rug', kind: 'furniture', cats: ['living', 'bedroom', 'decor'], label: 'Teppich', w: 2.0, d: 1.4, h: 0.01, color: '#bb9af7' },
 
   // Schlafzimmer
@@ -82,6 +87,7 @@ export const CATALOG = [
   { type: 'shelf', kind: 'furniture', cats: ['cupboards', 'living', 'office'], label: 'Regal', w: 0.8, d: 0.35, h: 1.8, color: '#c49a6c' },
   { type: 'sideboard', kind: 'furniture', cats: ['cupboards', 'living'], label: 'Lowboard', w: 1.8, d: 0.4, h: 0.5, color: '#5b6577' },
   { type: 'box', kind: 'furniture', cats: ['cupboards'], label: 'Quader', w: 0.6, d: 0.6, h: 0.6, color: '#8a90a2' },
+  { type: 'wall_shelf', kind: 'furniture', cats: ['cupboards', 'living', 'office', 'decor'], label: 'Wandregal (Brett)', w: 1.1, d: 0.26, h: 0.05, z: 1.2, color: '#d8dce8' },
 
   // Büro
   { type: 'office_chair', kind: 'furniture', cats: ['office'], label: 'Bürostuhl', w: 0.62, d: 0.62, h: 1.15, color: '#1f2335' },
@@ -94,6 +100,7 @@ export const CATALOG = [
   { type: 'toilet', kind: 'furniture', cats: ['bath'], label: 'WC', w: 0.38, d: 0.6, h: 0.8, color: '#ffffff' },
   { type: 'sink', kind: 'furniture', cats: ['bath'], label: 'Waschbecken', w: 0.6, d: 0.45, h: 0.85, color: '#ffffff' },
   { type: 'washer', kind: 'furniture', cats: ['bath'], label: 'Waschmaschine', w: 0.6, d: 0.6, h: 0.85, color: '#ffffff' },
+  { type: 'towel_radiator', kind: 'furniture', cats: ['bath'], label: 'Badheizkörper', w: 0.5, d: 0.06, h: 1.2, z: 0.2, color: '#e8ebf3', glow: '#ff9e64' },
 
   // Dekoration
   { type: 'plant', kind: 'furniture', cats: ['decor', 'living'], label: 'Zimmerpflanze', w: 0.45, d: 0.45, h: 1.2, color: '#9ece6a' },
@@ -105,6 +112,12 @@ export const CATALOG = [
   { type: 'table_plant', kind: 'furniture', cats: ['decor', 'kitchen', 'office'], label: 'Tischpflanze', w: 0.2, d: 0.2, h: 0.3, z: 0.75, color: '#9ece6a' },
   { type: 'vase', kind: 'furniture', cats: ['decor'], label: 'Vase', w: 0.18, d: 0.18, h: 0.4, z: 0.75, color: '#bb9af7' },
   { type: 'picture', kind: 'furniture', cats: ['decor', 'living', 'bedroom'], label: 'Wandbild', w: 0.8, d: 0.03, h: 0.6, z: 1.3, color: '#7aa2f7' },
+
+  // Smart Speaker (Ring leuchtet, wenn der Mediaplayer spielt)
+  { type: 'echo_dot3', kind: 'furniture', cats: ['sensor', 'living', 'bedroom', 'kitchen', 'office'], label: 'Echo Dot (3. Gen)', w: 0.1, d: 0.1, h: 0.043, z: 0.75, color: '#3b4261', glow: '#2ac3de' },
+  { type: 'echo_dot4', kind: 'furniture', cats: ['sensor', 'living', 'bedroom', 'kitchen', 'office'], label: 'Echo Dot (4./5. Gen)', w: 0.1, d: 0.1, h: 0.09, z: 0.75, color: '#3b4261', glow: '#2ac3de' },
+  { type: 'echo4', kind: 'furniture', cats: ['sensor', 'living', 'kitchen'], label: 'Echo (4. Gen)', w: 0.144, d: 0.144, h: 0.133, z: 0.75, color: '#3b4261', glow: '#2ac3de' },
+  { type: 'echo_studio', kind: 'furniture', cats: ['sensor', 'living'], label: 'Echo Studio', w: 0.175, d: 0.175, h: 0.206, z: 0.5, color: '#3b4261', glow: '#2ac3de' },
 
   // Lampen (z = Höhe Unterkante über Boden; null -> wird an Decke gehängt)
   { type: 'ceiling', kind: 'light', cats: ['light'], label: 'Deckenleuchte', w: 0.45, d: 0.45, h: 0.08, z: null, color: '#d8dce8' },

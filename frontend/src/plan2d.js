@@ -17,7 +17,7 @@ import {
   snap,
   windowCover,
 } from './model.js';
-import { coverClosed, isActive, isUnavailable, lightInfo, rgbToCss, formatState, domainOf } from './ha.js';
+import { coverClosed, glowActive, isActive, isUnavailable, lightInfo, rgbToCss, formatState, domainOf } from './ha.js';
 
 const DEG = Math.PI / 180;
 
@@ -863,6 +863,44 @@ export class Plan2D extends LitElement {
         break;
       case 'sink':
         extra = svg`<ellipse cx="0" cy="0.02" rx=${W * 0.35} ry=${D * 0.3} fill="none" stroke=${c} stroke-width="1" vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'sofa_l':
+      case 'sofa_l_left': {
+        // L-Form wie in 3D: Lehne hinten und an der Eckseite
+        const m = it.type === 'sofa_l_left' ? -1 : 1;
+        const dm = Math.min(0.95, D * 0.55, W * 0.45);
+        const pts = [
+          [-W / 2, -D / 2],
+          [W / 2, -D / 2],
+          [W / 2, D / 2],
+          [W / 2 - dm, D / 2],
+          [W / 2 - dm, -D / 2 + dm],
+          [-W / 2, -D / 2 + dm],
+        ].map(([x, y]) => `${x * m},${y}`);
+        const bx = m > 0 ? W / 2 - 0.2 : -W / 2;
+        return svg`<polygon points=${pts.join(' ')} fill=${c} fill-opacity=${fillOp} stroke=${c} stroke-width="1.1" vector-effect="non-scaling-stroke" />
+          ${rect(-W / 2, -D / 2, W, 0.2)}${rect(bx, -D / 2, 0.2, D)}`;
+      }
+      case 'echo_dot3':
+      case 'echo_dot4':
+      case 'echo4':
+      case 'echo_studio': {
+        const r = Math.min(W, D) / 2;
+        const on = live && glowActive(this.hass, it.entity);
+        return svg`<circle r=${r} fill=${c} fill-opacity=${fillOp + 0.2} stroke=${on ? '#2ac3de' : c} stroke-width=${on ? 2.5 : 1.1} vector-effect="non-scaling-stroke" />
+          ${on ? svg`<circle r=${r * 2.2} fill="#2ac3de" fill-opacity="0.15" />` : nothing}`;
+      }
+      case 'radiator':
+      case 'towel_radiator': {
+        const on = live && glowActive(this.hass, it.entity);
+        const hot = on ? '#ff9e64' : c;
+        const n = Math.max(3, Math.round(W / 0.1));
+        const ribs = Array.from({ length: n - 1 }, (_, i) => line(-W / 2 + ((i + 1) * W) / n, -D / 2, -W / 2 + ((i + 1) * W) / n, D / 2));
+        return svg`<rect x=${-W / 2} y=${-D / 2} width=${W} height=${D} fill=${hot} fill-opacity=${on ? 0.55 : fillOp} stroke=${hot} stroke-width="1.1" vector-effect="non-scaling-stroke" />${ribs}
+          ${on ? svg`<rect x=${-W / 2 - 0.15} y=${-D / 2 - 0.15} width=${W + 0.3} height=${D + 0.3} rx="0.15" fill="#ff9e64" fill-opacity="0.12" />` : nothing}`;
+      }
+      case 'piano':
+        extra = svg`${rect(-W / 2 + 0.04, D / 2 - D * 0.42, W - 0.08, D * 0.36, 0.5)}`;
         break;
       case 'plant':
       case 'table_plant':

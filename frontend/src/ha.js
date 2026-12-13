@@ -9,6 +9,23 @@ export function stateObj(hass, entityId) {
 }
 
 /** "An" im weitesten Sinn: Licht an, Fenster offen, Person da, TV läuft … */
+/**
+ * Ob ein Leuchtteil an ist: Mediaplayer nur beim Abspielen (Echos sind sonst immer „idle“),
+ * Thermostate nur beim Heizen (hvac_action), sonst wie isActive.
+ */
+export function glowActive(hass, entityId, strict = true) {
+  const so = stateObj(hass, entityId);
+  if (!so) return false;
+  if (!strict) return isActive(hass, entityId);
+  const d = domainOf(entityId);
+  if (d === 'media_player') return so.state === 'playing';
+  if (d === 'climate') {
+    const a = so.attributes?.hvac_action;
+    return a ? a === 'heating' : so.state === 'heat';
+  }
+  return isActive(hass, entityId);
+}
+
 export function isActive(hass, entityId) {
   const so = stateObj(hass, entityId);
   if (!so) return false;

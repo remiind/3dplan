@@ -773,7 +773,7 @@ export class Plan3DPanel extends LitElement {
       return html`<button class="libitem ${this._tool === 'place' && this._placeType === c.type ? 'on' : ''}"
         title="${c.label} – ${c.w}×${c.d}×${c.h} m" @click=${() => this._setTool('place', c.type)}>
         <span class="thumb">${src ? html`<img src=${src} alt="" draggable="false" />` : html`<span class="sw" style="background:${c.color}"></span>`}</span>
-        <span class="lbl">${c.label}</span>
+        <span class="lbl" lang="de">${c.label}</span>
       </button>`;
     };
     let body;
@@ -1454,8 +1454,12 @@ export class Plan3DPanel extends LitElement {
       .libitem .lbl {
         width: 100%;
         overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        min-height: 2.4em;
+        overflow-wrap: anywhere;
+        hyphens: auto;
       }
       .libitem:hover {
         border-color: var(--p3d-accent);

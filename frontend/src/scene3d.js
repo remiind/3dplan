@@ -8,8 +8,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { VISIBLE_DOORS, centroid, deriveWalls, openingsOnWall, pointInPolygon, projectToSegment, roomAt, viewBounds, windowCover } from './model.js';
-import { coverClosed, domainOf, formatState, isActive, isUnavailable, lightInfo, hexToRgb } from './ha.js';
+import { VISIBLE_DOORS, catalogEntry, centroid, deriveWalls, openingsOnWall, pointInPolygon, projectToSegment, roomAt, viewBounds, windowCover } from './model.js';
+import { coverClosed, domainOf, formatState, glowActive, isActive, isUnavailable, lightInfo, hexToRgb } from './ha.js';
 import { SCENE_THEMES } from './theme.js';
 
 const DEG = Math.PI / 180;
@@ -134,7 +134,7 @@ const SOIL = '#3b2f2a';
 const WOOD = '#7a5a3c';
 
 function furnitureParts(type, W, D, H) {
-  const p = { body: [], soft: [], glass: [], screen: null, extra: [] };
+  const p = { body: [], soft: [], glass: [], screen: null, extra: [], glow: [] };
   const extra = (geo, color, kind = 'solid') => p.extra.push({ geo, color, kind });
   const pot = (r, h, color = POT) => {
     extra(cylGeo(r, r * 0.78, h, 0, h / 2, 0, 16), color);
@@ -153,6 +153,130 @@ function furnitureParts(type, W, D, H) {
       p.body.push(boxGeo(W, H, D * 0.22, 0, H / 2, -D / 2 + D * 0.11));
       for (const s of [-1, 1]) p.body.push(boxGeo(arm, H * 0.72, D, s * (W / 2 - arm / 2), (H * 0.72) / 2, 0));
       p.soft.push(boxGeo(W - arm * 2 - 0.02, 0.12, D * 0.74, 0, seat + 0.06, D * 0.1));
+      break;
+    }
+    case 'sofa_l':
+    case 'sofa_l_left': {
+      // Ecksofa in L-Form: Lehne an der Rückseite und an der Eckseite, Armlehnen an beiden freien Enden
+      const m = type === 'sofa_l_left' ? -1 : 1;
+      const seat = Math.min(0.45, H * 0.52);
+      const arm = 0.18;
+      const bt = 0.2;
+      const dm = Math.min(0.95, D * 0.55, W * 0.45);
+      const ah = H * 0.72;
+      p.body.push(boxGeo(W, seat, dm, 0, seat / 2, -D / 2 + dm / 2));
+      p.body.push(boxGeo(dm, seat, D - dm, m * (W / 2 - dm / 2), seat / 2, dm / 2));
+      p.body.push(boxGeo(W, H, bt, 0, H / 2, -D / 2 + bt / 2));
+      p.body.push(boxGeo(bt, H, D - bt, m * (W / 2 - bt / 2), H / 2, bt / 2));
+      p.body.push(boxGeo(arm, ah, dm, -m * (W / 2 - arm / 2), ah / 2, -D / 2 + dm / 2));
+      p.body.push(boxGeo(dm, ah, arm, m * (W / 2 - dm / 2), ah / 2, D / 2 - arm / 2));
+      // Sitzkissen
+      const xa = -W / 2 + arm + 0.01;
+      const xb = W / 2 - bt - 0.01;
+      p.soft.push(boxGeo(xb - xa, 0.12, dm - bt - 0.03, (m * (xa + xb)) / 2, seat + 0.06, -D / 2 + bt + (dm - bt) / 2));
+      const za = -D / 2 + dm + 0.01;
+      const zb = D / 2 - arm - 0.01;
+      p.soft.push(boxGeo(dm - bt - 0.03, 0.12, zb - za, m * (W / 2 - bt - (dm - bt) / 2), seat + 0.06, (za + zb) / 2));
+      // Rückenkissen an beiden Lehnen
+      const ch = H * 0.36;
+      const cy = seat + 0.12 + ch / 2;
+      p.soft.push(boxGeo(xb - xa, ch, 0.14, (m * (xa + xb)) / 2, cy, -D / 2 + bt + 0.07));
+      p.soft.push(boxGeo(0.14, ch, D - bt - arm - 0.16, m * (W / 2 - bt - 0.07), cy, (-D / 2 + bt + 0.14 + D / 2 - arm) / 2));
+      break;
+    }
+    case 'piano': {
+      // Klavier: hoher Korpus hinten, Klaviatur vorne, zwei Stützen
+      const back = D * 0.58;
+      const kb = 0.72;
+      p.body.push(boxGeo(W, H, back, 0, H / 2, -D / 2 + back / 2));
+      p.body.push(boxGeo(W, 0.1, D - back, 0, kb - 0.05, D / 2 - (D - back) / 2));
+      p.body.push(boxGeo(W, 0.05, 0.08, 0, kb + 0.12, -D / 2 + back + 0.04));
+      for (const sx of [-1, 1]) {
+        p.body.push(boxGeo(0.05, kb - 0.1, 0.05, sx * (W / 2 - 0.06), (kb - 0.1) / 2, D / 2 - 0.06));
+        p.body.push(boxGeo(0.04, 0.2, D - back, sx * (W / 2 - 0.02), kb + 0.05, D / 2 - (D - back) / 2));
+      }
+      const kw = W - 0.12;
+      const kd = D - back - 0.06;
+      const kz = -D / 2 + back + 0.08 + kd / 2;
+      extra(boxGeo(kw, 0.02, kd, 0, kb + 0.01, kz), '#eef0f6');
+      const whites = 52;
+      const step = kw / whites;
+      const pattern = [1, 1, 0, 1, 1, 1, 0];
+      for (let i = 0; i < whites - 1; i++) {
+        if (!pattern[i % 7]) continue;
+        extra(boxGeo(step * 0.55, 0.018, kd * 0.6, -kw / 2 + (i + 1) * step, kb + 0.028, kz - kd * 0.2), '#16161e');
+      }
+      extra(boxGeo(W * 0.5, 0.004, 0.25, 0, kb + 0.45, -D / 2 + back + 0.002).rotateX(-0.12), '#e0d6c0');
+      break;
+    }
+    case 'window_sill':
+      p.body.push(boxGeo(W, H, D, 0, H / 2, 0));
+      p.body.push(boxGeo(W, H * 1.4, 0.02, 0, (H * 1.4) / 2 - H * 0.4, D / 2 - 0.01));
+      break;
+    case 'radiator': {
+      // Plattenheizkörper: zwei Platten mit Lamellen, Abdeckgitter oben, Ventil rechts
+      const t = D * 0.28;
+      p.glow.push(boxGeo(W, H, t, 0, H / 2, D / 2 - t / 2)); // vordere Platte glüht beim Heizen
+      p.body.push(boxGeo(W, H, t, 0, H / 2, -D / 2 + t / 2));
+      p.soft.push(boxGeo(W, 0.012, D, 0, H - 0.006, 0));
+      const n = Math.max(6, Math.round(W / 0.05));
+      for (let i = 0; i < n; i++) p.soft.push(boxGeo(0.006, H - 0.05, 0.003, -W / 2 + ((i + 0.5) * W) / n, H / 2, D / 2 + 0.0015));
+      extra(cylGeo(0.018, 0.018, 0.08, W / 2 - 0.04, H + 0.04, D / 2 - 0.02, 10), '#c0caf5');
+      extra(cylGeo(0.026, 0.026, 0.06, W / 2 - 0.04, H + 0.11, D / 2 - 0.02, 14), '#f0f2f8');
+      break;
+    }
+    case 'towel_radiator': {
+      const r = 0.016;
+      for (const sx of [-1, 1]) p.body.push(cylGeo(r, r, H, sx * (W / 2 - r), H / 2, 0, 10));
+      const bars = Math.max(6, Math.round(H / 0.07));
+      for (let i = 0; i < bars; i++) {
+        const y = 0.04 + (i * (H - 0.08)) / (bars - 1) + (i > bars / 2 ? 0.03 : 0);
+        if (y > H - 0.03) continue;
+        const bar = cylGeo(0.011, 0.011, W - r * 2, 0, 0, 0, 8).rotateZ(Math.PI / 2).translate(0, y, 0);
+        p.glow.push(bar);
+      }
+      extra(cylGeo(0.022, 0.022, 0.07, W / 2 - r, -0.035, 0, 12), '#c0caf5');
+      break;
+    }
+    case 'wall_shelf':
+      p.body.push(boxGeo(W, H, D, 0, H / 2, 0));
+      break;
+    case 'echo_dot3': {
+      // Puck mit Stoffbezug, Lichtring an der Oberkante
+      const r = Math.min(W, D) / 2;
+      p.soft.push(cylGeo(r, r, H * 0.82, 0, (H * 0.82) / 2, 0, 32));
+      extra(cylGeo(r * 0.96, r * 0.96, H * 0.16, 0, H * 0.82 + H * 0.08, 0, 32), '#1f2335');
+      p.glow.push(new THREE.TorusGeometry(r * 0.9, 0.0035, 6, 40).rotateX(Math.PI / 2).translate(0, H + 0.0005, 0));
+      for (const a of [45, 135, 225, 315]) extra(cylGeo(0.006, 0.006, 0.002, Math.cos(a * DEG) * r * 0.45, H + 0.001, Math.sin(a * DEG) * r * 0.45, 10), '#565f89');
+      break;
+    }
+    case 'echo_dot4':
+    case 'echo4': {
+      // Kugel mit abgeflachtem Boden, Lichtring unten
+      const r = Math.min(W, D) / 2;
+      const cut = Math.max(0.0, 2 * r - H);
+      const yc = r - cut;
+      const thetaStart = 0;
+      const thetaLen = Math.acos(Math.max(-1, Math.min(1, (cut - r) / r)));
+      p.soft.push(new THREE.SphereGeometry(r, 32, 20, 0, Math.PI * 2, thetaStart, thetaLen).translate(0, yc, 0));
+      const baseR = Math.sqrt(Math.max(0, r * r - (r - cut) * (r - cut)));
+      extra(cylGeo(baseR, baseR, 0.004, 0, 0.002, 0, 32), '#1f2335');
+      // Lichtring liegt außen am unteren Teil der Kugel, dazu ein Lichtschein auf der Stellfläche
+      const ry = yc - r * 0.7;
+      const rr = Math.sqrt(Math.max(0, r * r - (ry - yc) * (ry - yc)));
+      p.glow.push(new THREE.TorusGeometry(rr * 1.005, 0.0045, 6, 48).rotateX(Math.PI / 2).translate(0, ry, 0));
+      p.glow.push(new THREE.RingGeometry(baseR, r * 1.05, 40).rotateX(-Math.PI / 2).translate(0, 0.0015, 0));
+      for (const a of [45, 135, 225, 315]) extra(cylGeo(0.006, 0.006, 0.002, Math.cos(a * DEG) * r * 0.3, H - 0.001, Math.sin(a * DEG) * r * 0.3, 10), '#565f89');
+      break;
+    }
+    case 'echo_studio': {
+      // Zylinder mit Stoff, dunkle Kappe oben mit Lichtring, Bassöffnung vorne unten
+      const r = Math.min(W, D) / 2;
+      p.soft.push(cylGeo(r, r, H * 0.9, 0, (H * 0.9) / 2, 0, 36));
+      extra(cylGeo(r, r * 0.98, H * 0.1, 0, H * 0.95, 0, 36), '#1f2335');
+      p.glow.push(new THREE.TorusGeometry(r * 0.92, 0.004, 6, 48).rotateX(Math.PI / 2).translate(0, H + 0.0005, 0));
+      extra(pose(boxGeo(r * 0.9, 0.022, 0.01), { x: 0, y: 0.03, z: r - 0.002 }), '#16161e');
+      for (const a of [45, 135, 225, 315]) extra(cylGeo(0.007, 0.007, 0.002, Math.cos(a * DEG) * r * 0.35, H + 0.001, Math.sin(a * DEG) * r * 0.35, 10), '#565f89');
       break;
     }
     case 'bed':
@@ -999,6 +1123,14 @@ export class Scene3D {
         group.add(screen);
         if (it.entity) this.dyn.screens.push({ it, mat: smat });
       }
+      if (parts.glow.length) {
+        // Leuchtteile (Lichtring der Echos, Heizkörper): leuchten in der Katalogfarbe, wenn die Entität aktiv ist
+        const entry = catalogEntry(it.type);
+        const gmat = new THREE.MeshStandardMaterial({ color: mats.body.color.clone(), emissive: 0x000000, roughness: 0.5, vertexColors: false });
+        if (it.type.startsWith('echo')) gmat.color.set(0x1f2335);
+        this._addParts(group, parts.glow, gmat, null, pick);
+        if (it.entity) this.dyn.screens.push({ it, mat: gmat, color: entry.glow || '#7aa2f7', glowPart: true });
+      }
       return group;
     }
 
@@ -1320,9 +1452,9 @@ export class Scene3D {
     for (const R of this.dyn.shutters) R.target = coverClosed(hass, R.cover);
 
     for (const S of this.dyn.screens) {
-      const on = isActive(hass, S.it.entity);
-      S.mat.emissive.set(on ? 0x7aa2f7 : 0x000000);
-      S.mat.emissiveIntensity = on ? (neon ? 1.1 : 0.7) : 0;
+      const on = glowActive(hass, S.it.entity, S.glowPart);
+      S.mat.emissive.set(on ? S.color || 0x7aa2f7 : 0x000000);
+      S.mat.emissiveIntensity = on ? (S.glowPart ? (neon ? 0.9 : 0.6) : neon ? 1.1 : 0.7) : 0;
     }
 
     for (const S of this.dyn.sensors) {
