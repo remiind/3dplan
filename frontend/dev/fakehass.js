@@ -93,6 +93,7 @@ export function makeHass(onUpdate) {
     return copy;
   }
   hass.__update = update;
+  hass.__set = (id, state, attributes = {}) => update({ states: { ...hass.states, [id]: st(id, state, attributes) } });
   return hass;
 }
 

@@ -28,7 +28,9 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 - **Ansichten**: Editor, Split (2D-Editor und 3D nebeneinander, 3D aktualisiert sich beim Zeichnen), 3D und Live.
 - **Mehrere Etagen** mit eigener Bodenhöhe, Wandhöhe und Wandstärke. In 3D einzeln oder alle gestapelt.
 - **Mehrere Grundrisse**, Export und Import als JSON, **Import aus NeonPlan 3D**, Rückgängig/Wiederholen, automatisches Speichern.
-- **Look** wie Bridge/Note: dunkel und ruhig mit leuchtenden Wand-Oberkanten, Farbverläufen auf Wänden, Böden und Möbeln, Kantenglättung und Glüheffekt. Alternativ gibt es einen hellen Look.
+- **Oberfläche** im Design von Plan (Navy, Akzent Türkis, Systemschrift), in Hell und Dunkel. Die 3D-Szene: leuchtende Wand-Oberkanten, Farbverläufe auf Wänden, Böden und Möbeln, Kantenglättung und Glüheffekt; alternativ ein heller Look.
+- **Raumleiste** über dem Plan: alle Räume als Chips (mit Anzeige für eingeschaltete Lampen und Anwesenheit). Ein Klick fährt 2D- und 3D-Ansicht an den Raum heran, „Alle“ zeigt wieder den ganzen Plan. In der Dashboard-Karte per Option „Raumleiste anzeigen“.
+- **Schnell auch bei vielen Objekten**: Statische Möbel werden je Material zu wenigen Meshes gebündelt (300 Möbel: rund 1300 → 160 Draw-Calls), beim Bearbeiten wird nur das geänderte Objekt neu gebaut, und Zustandsänderungen fremder Entitäten lösen kein Neuzeichnen mehr aus. Ruckelt die 3D-Ansicht dauerhaft, senkt sie bei Qualität „Automatisch“ selbst die Auflösung.
 - **Einstellbar** im Editor unter „Plan“: bunte Böden (jeder Raum in seiner Farbe, Standard: alle Räume gleich) und Konturen an Möbeln (aus, dezent, kräftig). In der 3D-Ansicht schaltet „Wände“ zwischen voller Höhe, niedrig und aus.
 - Läuft komplett lokal: keine Cloud, kein Konto. Die Daten liegen in `/config/.storage/plan3d.plans`, Bilder in `/config/plan3d/`.
 
@@ -104,6 +106,7 @@ height: 420           # Pixel
 fill: false           # true = ganze Höhe (Panel-Ansicht)
 labels: true          # Raumnamen
 switcher: true        # Umschalter 2D/3D + Etage
+rooms: false          # Raumleiste: Klick auf einen Raum zoomt dorthin
 tap_action: toggle    # toggle | more-info | none
 ```
 

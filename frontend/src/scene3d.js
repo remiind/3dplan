@@ -38,6 +38,19 @@ function merge(geos) {
   return list.length ? mergeGeometries(list, false) : null;
 }
 
+// Hüllquader eines (noch nicht eingehängten) Objekts, ohne Bodenschein u. Ä. (userData.noBox)
+function boxOf(obj) {
+  const box = new THREE.Box3();
+  obj.updateMatrixWorld(true);
+  const tmp = new THREE.Box3();
+  obj.traverse((o) => {
+    if (!o.isMesh || !o.geometry || o.userData.noBox) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    box.union(tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+  });
+  return box;
+}
+
 // Weicher Verlauf für Böden (hell in der Mitte, dunkler zu den Wänden)
 let floorTexture = null;
 function floorGradient() {
@@ -704,8 +717,13 @@ export class Scene3D {
     const lowEnd = q === 'low' || (q === 'auto' && (navigator.hardwareConcurrency || 4) <= 4 && /Android|iPad|iPhone/i.test(navigator.userAgent));
     this.lowEnd = lowEnd;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: !lowEnd, powerPreference: lowEnd ? 'low-power' : 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : q === 'high' ? 2 : 1.5));
+    // Kantenglättung macht das Multisampling im Render-Target des Composers; ein zusätzlich
+    // geglätteter Canvas würde nur Speicher und Bandbreite kosten
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: lowEnd ? 'low-power' : 'high-performance' });
+    this._maxRatio = Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : q === 'high' ? 2 : 1.5);
+    this._ratio = this._maxRatio;
+    this._slow = 0;
+    this.renderer.setPixelRatio(this._ratio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -729,6 +747,7 @@ export class Scene3D {
     this.controls.maxDistance = 80;
     this.controls.screenSpacePanning = true;
     this.controls.addEventListener('change', () => this.requestRender());
+    this.controls.addEventListener('start', () => (this._camAnim = null));
 
     this.ambient = new THREE.AmbientLight(0xffffff, this.theme.ambient);
     this.hemi = new THREE.HemisphereLight(0xbfd2ff, 0x1a1b26, this.theme.hemi);
@@ -826,7 +845,20 @@ export class Scene3D {
   _frame() {
     this._raf = 0;
     if (!this.visible || document.hidden) return;
-    const dt = Math.min(0.1, this._clock.getDelta());
+    const rawDt = this._clock.getDelta();
+    const dt = Math.min(0.1, rawDt);
+    // Dynamische Auflösung: ruckelt es beim Drehen/Animieren dauerhaft (> 40 ms je Bild),
+    // wird die Renderauflösung stufenweise gesenkt (nur bei „auto“, nie unter 0,75)
+    if (this._continuous && this.opts.quality === 'auto') {
+      this._slow = rawDt > 0.04 ? this._slow + 1 : Math.max(0, this._slow - 2);
+      if (this._slow > 24 && this._ratio > 0.76) {
+        this._slow = 0;
+        this._ratio = Math.max(0.75, Math.round((this._ratio - 0.25) * 100) / 100);
+        this.renderer.setPixelRatio(this._ratio);
+        this.composer?.setPixelRatio?.(this._ratio);
+        this.resize();
+      }
+    }
     const controlsMoving = this.controls.update();
     const animating = this._animate(dt);
     if (this._needsRender || controlsMoving || animating) {
@@ -835,21 +867,38 @@ export class Scene3D {
       else this.renderer.render(this.scene, this.camera);
       this.labelRenderer.render(this.scene, this.camera);
     }
-    if (controlsMoving || animating) this._raf = requestAnimationFrame(() => this._frame());
+    this._continuous = controlsMoving || animating;
+    if (this._continuous) this._raf = requestAnimationFrame(() => this._frame());
   }
 
   // ---- Daten -------------------------------------------------------------
 
   setPlan(plan, floorId = 'all') {
-    const first = !this.plan || plan?.id !== this.plan?.id || floorId !== this.floorId;
+    const first = !this.plan || plan?.id !== this.plan?.id || (floorId || 'all') !== this.floorId;
     this.plan = plan;
     this.floorId = floorId || 'all';
-    this.rebuild();
+    // Nur Geändertes neu bauen (Verschieben eines Möbels baut nicht mehr die ganze Wohnung neu)
+    if (first || !this._built || this._built.key !== this._buildKey()) this.rebuild();
+    else this._patch();
     if (first || !this._fitted) this.fit();
   }
 
   setHass(hass) {
     this.hass = hass;
+    // HA schickt bei jeder Zustandsänderung im ganzen System ein neues hass – nur reagieren,
+    // wenn sich eine der Entitäten dieser Szene geändert hat (sonst wird umsonst neu gezeichnet)
+    const w = this._watch;
+    const prev = this._watchStates;
+    if (w && prev && hass) {
+      let same = true;
+      for (let i = 0; i < w.length; i++) {
+        if (hass.states?.[w[i]] !== prev[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
     this._applyStates();
   }
 
@@ -867,66 +916,306 @@ export class Scene3D {
 
   // ---- Aufbau ------------------------------------------------------------
 
+  _disposeObj(obj) {
+    obj.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => !m.userData.shared && m.dispose());
+      if (o.isCSS2DObject) o.element.remove();
+    });
+  }
+
   _disposeRoot() {
+    clearTimeout(this._batchT);
+    this._flash = null;
     this.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
       if (o.isCSS2DObject) o.element.remove();
     });
     this.root.clear();
+    for (const m of this._mc?.values() || []) for (const x of Object.values(m.isMaterial ? { m } : m)) x?.dispose?.();
+    this._mc = new Map();
     this.dyn = { lights: [], openings: [], screens: [], sensors: [], rooms: [], people: [], shutters: [] };
     this._selBox = null;
+    this._built = null;
+    this._groundKey = null;
+    this._pointLights = 0;
+  }
+
+  // Schlüssel, bei dessen Änderung alles neu gebaut wird (Etagen, Darstellungs-Einstellungen)
+  _buildKey() {
+    const s = this._settings;
+    return JSON.stringify([this.visibleFloors().map((f) => f.id), s.colored_floors, s.outlines]);
+  }
+
+  // Räume, Wände und Öffnungen (schneiden die Wände aus) einer Etage
+  _structKey(floor) {
+    const op = floor.items.filter((i) => i.kind === 'window' || i.kind === 'door').map((i) => [i.x, i.y, i.w, i.d, i.h, i.z, i.rot, i.kind, i.type]);
+    return JSON.stringify([floor.elevation, floor.wall_height, floor.wall_thickness, floor.rooms, op]);
+  }
+
+  _itemKey(floor, fs, it) {
+    const k = JSON.stringify(it);
+    // Fenster/Türen (Rollo des Raums), Sensoren (Figur in der Raummitte) hängen an den Räumen, Pendel an der Wandhöhe
+    if (it.kind === 'window' || it.kind === 'door' || it.kind === 'sensor') return k + fs.structKey;
+    if (it.kind === 'light') return k + floor.wall_height;
+    return k;
+  }
+
+  // dyn-Einträge, die beim Bauen entstehen, einem Besitzer zuordnen (zum gezielten Entfernen)
+  _tag(owner, fn) {
+    const before = {};
+    for (const k in this.dyn) before[k] = this.dyn[k].length;
+    fn();
+    let n = 0;
+    for (const k in this.dyn) {
+      for (let i = before[k]; i < this.dyn[k].length; i++) {
+        this.dyn[k][i]._o = owner;
+        n++;
+      }
+    }
+    return n;
+  }
+
+  _dropOwner(owner) {
+    for (const k in this.dyn) {
+      const keep = [];
+      for (const e of this.dyn[k]) {
+        if (e._o !== owner) keep.push(e);
+        else if (k === 'people' && e.fig) {
+          e.fig.parent?.remove(e.fig);
+          this._disposeObj(e.fig);
+        }
+      }
+      this.dyn[k] = keep;
+    }
   }
 
   rebuild() {
     this._disposeRoot();
     if (!this.plan) return this.requestRender();
     const floors = this.visibleFloors();
-    let pointLights = 0;
-
-    // Boden-Fläche unter allem
-    const allB = floors.map(viewBounds);
-    if (allB.length) {
-      const minX = Math.min(...allB.map((b) => b.minX)) - 3;
-      const maxX = Math.max(...allB.map((b) => b.maxX)) + 3;
-      const minY = Math.min(...allB.map((b) => b.minY)) - 3;
-      const maxY = Math.max(...allB.map((b) => b.maxY)) + 3;
-      const base = Math.min(...floors.map((f) => f.elevation));
-      const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(maxX - minX, maxY - minY),
-        new THREE.MeshStandardMaterial({ color: this.theme.ground, roughness: 1 }),
-      );
-      ground.rotation.x = -Math.PI / 2;
-      ground.position.set((minX + maxX) / 2, base - 0.012, (minY + maxY) / 2);
-      this.root.add(ground);
-      if (this.opts.theme === 'neon') {
-        const size = Math.ceil(Math.max(maxX - minX, maxY - minY));
-        const grid = new THREE.GridHelper(size, size, this.theme.grid, this.theme.grid);
-        grid.position.set((minX + maxX) / 2, base - 0.008, (minY + maxY) / 2);
-        grid.material.transparent = true;
-        grid.material.opacity = 0.35;
-        this.root.add(grid);
-      }
-    }
-
+    this._built = { key: this._buildKey(), floors: new Map() };
+    this._buildGround(floors);
     for (const floor of floors) {
       const g = new THREE.Group();
       g.position.y = floor.elevation;
       g.userData.floorId = floor.id;
       this.root.add(g);
-      this._buildRooms(floor, g);
-      this._buildWalls(floor, g);
-      this._buildRailings(floor, g);
-      for (const it of floor.items) {
-        const obj = this._buildItem(floor, it, pointLights < MAX_POINT_LIGHTS && !this.lowEnd);
-        if (!obj) continue;
-        if (obj.userData.hasPointLight) pointLights++;
-        g.add(obj);
-      }
+      const fs = { group: g, struct: null, structKey: '', items: new Map(), batch: null };
+      this._built.floors.set(floor.id, fs);
+      this._buildStruct(floor, fs, this._structKey(floor));
+      for (const it of floor.items) this._addItem(floor, fs, it, this._itemKey(floor, fs, it), false);
+      this._rebatch(fs, true);
     }
+    this._afterBuild();
+  }
+
+  _patch() {
+    const floors = this.visibleFloors();
+    let touched = false;
+    let fresh = false;
+    for (const floor of floors) {
+      const fs = this._built.floors.get(floor.id);
+      fs.group.position.y = floor.elevation;
+      const sk = this._structKey(floor);
+      if (sk !== fs.structKey) {
+        this._buildStruct(floor, fs, sk);
+        touched = true;
+      }
+      let unbatch = false;
+      const seen = new Set();
+      for (const it of floor.items) {
+        seen.add(it.id);
+        const st = fs.items.get(it.id);
+        const key = this._itemKey(floor, fs, it);
+        if (st && st.key === key) continue;
+        if (st) unbatch = this._removeItem(fs, it.id) || unbatch;
+        this._addItem(floor, fs, it, key, true);
+        touched = true;
+        fresh = true;
+      }
+      for (const id of [...fs.items.keys()]) {
+        if (seen.has(id)) continue;
+        unbatch = this._removeItem(fs, id) || unbatch;
+        touched = true;
+      }
+      // Geändertes Objekt steckte im Sammel-Mesh: ohne die frisch gebauten neu bündeln
+      if (unbatch) this._rebatch(fs, false);
+    }
+    if (!touched) return;
+    this._buildGround(floors);
+    if (fresh) this._scheduleBatch();
+    this._afterBuild();
+  }
+
+  _afterBuild() {
+    // Lampen je Raum (für das Raumleuchten) aus dem aktuellen Plan
+    for (const R of this.dyn.rooms) {
+      const floor = this.plan.floors.find((f) => f.id === R.floor.id) || R.floor;
+      R.floor = floor;
+      R.lights = floor.items.filter((it) => it.kind === 'light' && it.entity && pointInPolygon([it.x, it.y], R.room.points));
+    }
+    const ids = new Set();
+    for (const L of this.dyn.lights) ids.add(L.it.entity);
+    for (const R of this.dyn.rooms) if (R.room.presence) ids.add(R.room.presence);
+    for (const O of this.dyn.openings) ids.add(O.it.entity);
+    for (const R of this.dyn.shutters) ids.add(R.cover);
+    for (const S of this.dyn.screens) ids.add(S.it.entity);
+    for (const S of this.dyn.sensors) ids.add(S.it.entity);
+    for (const P of this.dyn.people) ids.add(P.entity);
+    ids.delete(null);
+    ids.delete(undefined);
+    this._watch = [...ids];
     this._updateSelectionBox();
     this._applyStates();
     this.requestRender();
+  }
+
+  _buildGround(floors) {
+    const allB = floors.map(viewBounds);
+    if (!allB.length) return;
+    const minX = Math.floor(Math.min(...allB.map((b) => b.minX)) - 3);
+    const maxX = Math.ceil(Math.max(...allB.map((b) => b.maxX)) + 3);
+    const minY = Math.floor(Math.min(...allB.map((b) => b.minY)) - 3);
+    const maxY = Math.ceil(Math.max(...allB.map((b) => b.maxY)) + 3);
+    const base = Math.min(...floors.map((f) => f.elevation));
+    const key = [minX, maxX, minY, maxY, base].join('|');
+    if (key === this._groundKey) return;
+    this._groundKey = key;
+    if (this._ground) {
+      this.root.remove(this._ground);
+      this._disposeObj(this._ground);
+    }
+    const g = new THREE.Group();
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxY - minY), new THREE.MeshStandardMaterial({ color: this.theme.ground, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set((minX + maxX) / 2, base - 0.012, (minY + maxY) / 2);
+    g.add(ground);
+    if (this.opts.theme === 'neon') {
+      const size = Math.ceil(Math.max(maxX - minX, maxY - minY));
+      const grid = new THREE.GridHelper(size, size, this.theme.grid, this.theme.grid);
+      grid.position.set((minX + maxX) / 2, base - 0.008, (minY + maxY) / 2);
+      grid.material.transparent = true;
+      grid.material.opacity = 0.35;
+      g.add(grid);
+    }
+    this._ground = g;
+    this.root.add(g);
+  }
+
+  _buildStruct(floor, fs, key) {
+    if (fs.struct) {
+      fs.group.remove(fs.struct);
+      this._disposeObj(fs.struct);
+      this._dropOwner(`s:${floor.id}`);
+    }
+    const g = new THREE.Group();
+    this._tag(`s:${floor.id}`, () => {
+      this._buildRooms(floor, g);
+      this._buildWalls(floor, g);
+      this._buildRailings(floor, g);
+    });
+    fs.struct = g;
+    fs.structKey = key;
+    fs.group.add(g);
+  }
+
+  _addItem(floor, fs, it, key, fresh) {
+    const allow = (this._pointLights || 0) < MAX_POINT_LIGHTS && !this.lowEnd;
+    let obj = null;
+    const nDyn = this._tag(`i:${it.id}`, () => {
+      obj = this._buildItem(floor, it, allow);
+    });
+    if (!obj) {
+      fs.items.set(it.id, { key, obj: null });
+      return;
+    }
+    if (obj.userData.hasPointLight) this._pointLights = (this._pointLights || 0) + 1;
+    // statisch = keine Live-Zustände, kein Licht, keine Beschriftung → darf ins Sammel-Mesh
+    let isStatic = nDyn === 0 && it.kind === 'furniture';
+    if (isStatic) obj.traverse((o) => (o.isCSS2DObject ? (isStatic = false) : null));
+    fs.items.set(it.id, { key, obj, static: isStatic, box: boxOf(obj), fresh, batched: false });
+    fs.group.add(obj);
+  }
+
+  // entfernt ein Objekt; true = es steckte im Sammel-Mesh (das dann neu gebündelt werden muss)
+  _removeItem(fs, id) {
+    const st = fs.items.get(id);
+    if (!st) return false;
+    fs.items.delete(id);
+    this._dropOwner(`i:${id}`);
+    if (st.obj) {
+      if (st.obj.userData.hasPointLight) this._pointLights--;
+      st.obj.parent?.remove(st.obj);
+      this._disposeObj(st.obj);
+    }
+    return !!st.batched;
+  }
+
+  _scheduleBatch() {
+    clearTimeout(this._batchT);
+    this._batchT = setTimeout(() => {
+      if (!this._built) return;
+      for (const fs of this._built.floors.values()) {
+        if ([...fs.items.values()].some((st) => st.static && st.fresh)) this._rebatch(fs, true);
+      }
+      this.requestRender();
+    }, 1200);
+  }
+
+  /**
+   * Statische Möbel einer Etage zu wenigen großen Meshes zusammenfassen (eines je Material).
+   * Spart Hunderte Draw-Calls; die Einzelobjekte bleiben unsichtbar erhalten (Quelle fürs
+   * nächste Bündeln). Klicks werden über Vertex-Bereiche wieder dem Objekt zugeordnet.
+   */
+  _rebatch(fs, all) {
+    if (fs.batch) {
+      fs.group.remove(fs.batch);
+      fs.batch.traverse((o) => o.geometry?.dispose());
+      fs.batch = null;
+    }
+    fs.group.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(fs.group.matrixWorld).invert();
+    const m = new THREE.Matrix4();
+    const buckets = new Map();
+    const members = [];
+    for (const [id, st] of fs.items) {
+      if (st.obj) st.obj.visible = true;
+      st.batched = false;
+      if (!st.static || !st.obj || (!all && st.fresh)) continue;
+      st.obj.traverse((o) => {
+        if (!(o.isMesh || o.isLineSegments) || !o.geometry || Array.isArray(o.material)) return;
+        const key = (o.isMesh ? 'm' : 'l') + o.material.uuid;
+        let b = buckets.get(key);
+        if (!b) buckets.set(key, (b = { mat: o.material, line: !o.isMesh, geos: [], ranges: [], n: 0 }));
+        const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        m.multiplyMatrices(inv, o.matrixWorld);
+        g.applyMatrix4(m);
+        const count = g.attributes.position.count;
+        b.ranges.push({ start: b.n, end: b.n + count, pick: o.userData.pick || { type: 'item', id, entity: null } });
+        b.n += count;
+        b.geos.push(g);
+      });
+      st.batched = true;
+      st.fresh = false;
+      members.push(st);
+    }
+    if (!members.length) return;
+    const grp = new THREE.Group();
+    for (const b of buckets.values()) {
+      const merged = b.geos.length > 1 ? mergeGeometries(b.geos, false) : b.geos[0];
+      const parts = merged ? [[merged, b.ranges]] : b.geos.map((g, i) => [g, [{ ...b.ranges[i], start: 0, end: b.ranges[i].end - b.ranges[i].start }]]);
+      if (merged && b.geos.length > 1) b.geos.forEach((g) => g.dispose());
+      for (const [geo, ranges] of parts) {
+        const obj = b.line ? new THREE.LineSegments(geo, b.mat) : new THREE.Mesh(geo, b.mat);
+        if (!b.line) obj.userData.ranges = ranges;
+        grp.add(obj);
+      }
+    }
+    for (const st of members) st.obj.visible = false;
+    fs.batch = grp;
+    fs.group.add(grp);
   }
 
   get _settings() {
@@ -988,7 +1277,7 @@ export class Scene3D {
         const el = document.createElement('div');
         el.className = 'p3d-label room';
         el.textContent = room.name;
-        Object.assign(el.style, labelStyle(this.theme, colored ? room.color : '#7aa2f7'));
+        Object.assign(el.style, labelStyle(this.theme, colored ? room.color : '#2ec4b0'));
         label = new CSS2DObject(el);
         label.position.set(c[0], 0.05, c[1]);
         group.add(label);
@@ -1148,7 +1437,23 @@ export class Scene3D {
     return out;
   }
 
+  // gemeinsam genutzte Materialien (gleiche Farbe = gleiches Material → bündelbar, weniger Zustandswechsel)
+  _cached(key, make) {
+    const mc = (this._mc ||= new Map());
+    let v = mc.get(key);
+    if (!v) {
+      v = make();
+      for (const m of v.isMaterial ? [v] : Object.values(v)) if (m) m.userData.shared = true;
+      mc.set(key, v);
+    }
+    return v;
+  }
+
   _materials(color) {
+    return this._cached(`mats|${color}`, () => this._makeMaterials(color));
+  }
+
+  _makeMaterials(color) {
     const t = this.theme;
     const outlines = this._settings.outlines;
     const edgeOpacity = outlines === 'off' ? 0 : outlines === 'strong' ? t.edgeOpacity : t.edgeOpacity * 0.32;
@@ -1177,6 +1482,10 @@ export class Scene3D {
   }
 
   _extraMat(color, kind) {
+    return this._cached(`extra|${kind}|${color}`, () => this._makeExtraMat(color, kind));
+  }
+
+  _makeExtraMat(color, kind) {
     const neon = this.theme.furnitureMode === 'neon';
     if (kind === 'glass') return this._glassMat();
     if (kind === 'mirror') return new THREE.MeshStandardMaterial({ color: col(color), metalness: 0.25, roughness: 0.15, emissive: col('#7aa2f7'), emissiveIntensity: neon ? 0.22 : 0.08 });
@@ -1208,7 +1517,7 @@ export class Scene3D {
     const mesh = new THREE.Mesh(g, mat);
     mesh.userData.pick = pick;
     group.add(mesh);
-    if (edgeMat) group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), edgeMat));
+    if (edgeMat && g.attributes.position.count < 2400) group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), edgeMat));
     return mesh;
   }
 
@@ -1224,7 +1533,7 @@ export class Scene3D {
       const parts = furnitureParts(it.type, it.w, it.d, it.h);
       this._addParts(group, parts.body, mats.body, mats.edge, pick);
       this._addParts(group, parts.soft, mats.soft, mats.softEdge, pick);
-      if (parts.glass.length) this._addParts(group, parts.glass, this._glassMat(), null, pick);
+      if (parts.glass.length) this._addParts(group, parts.glass, this._cached('glass', () => this._glassMat()), null, pick);
       // Teile mit eigener Farbe (Töpfe, Stämme, Wasser, Spiegel …) nach Farbe/Art gebündelt
       const byKey = new Map();
       for (const e of parts.extra) {
@@ -1324,6 +1633,7 @@ export class Scene3D {
     const ceilingLike = ['ceiling', 'pendant', 'spot'].includes(it.type);
     const haloR = it.type === 'strip' ? Math.max(0.6, W / 2 + 0.6) : ceilingLike ? 2.4 : 1.3;
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMat);
+    halo.userData.noBox = true;
     halo.scale.set(haloR, it.type === 'strip' ? 0.9 : haloR, 1);
     halo.rotation.x = -Math.PI / 2;
     halo.position.set(0, -it.z + 0.012, it.type === 'strip' ? 0.2 : 0);
@@ -1493,17 +1803,17 @@ export class Scene3D {
       this._selBox.geometry.dispose();
       this._selBox = null;
     }
-    if (!this.selection) return;
-    let target = null;
-    this.root.traverse((o) => {
-      if (!target && o.userData.itemId === this.selection) target = o;
-    });
-    if (!target) return;
-    const box = new THREE.Box3().setFromObject(target);
-    if (box.isEmpty()) return;
-    const helper = new THREE.Box3Helper(box.expandByScalar(0.03), 0x7aa2f7);
-    this._selBox = helper;
-    this.root.add(helper);
+    if (!this.selection || !this._built) return;
+    for (const fs of this._built.floors.values()) {
+      const st = fs.items.get(this.selection);
+      if (!st?.box || st.box.isEmpty()) continue;
+      const box = st.box.clone().expandByScalar(0.03);
+      box.min.y += fs.group.position.y;
+      box.max.y += fs.group.position.y;
+      this._selBox = new THREE.Box3Helper(box, 0x2ec4b0);
+      this.root.add(this._selBox);
+      return;
+    }
   }
 
   // ---- Live-Zustände -----------------------------------------------------
@@ -1583,12 +1893,34 @@ export class Scene3D {
 
     for (const P of this.dyn.people) P.target = isActive(hass, P.entity) ? 1 : 0;
 
+    this._watchStates = (this._watch || []).map((id) => hass.states?.[id]);
     this.requestRender();
   }
 
   _animate(dt) {
     let busy = false;
     const k = Math.min(1, dt * 7);
+    if (this._camAnim) {
+      const A = this._camAnim;
+      A.t = Math.min(1, A.t + dt / 0.65);
+      const e = 1 - Math.pow(1 - A.t, 3);
+      this.camera.position.lerpVectors(A.fp, A.tp, e);
+      this.controls.target.lerpVectors(A.ft, A.tt, e);
+      if (A.t >= 1) this._camAnim = null;
+      busy = true;
+    }
+    if (this._flash) {
+      const F = this._flash;
+      F.t += dt;
+      F.line.material.opacity = Math.max(0, 1 - Math.max(0, F.t - 0.5) / 1.1);
+      if (F.t > 1.6) {
+        this.root.remove(F.line);
+        F.line.geometry.dispose();
+        F.line.material.dispose();
+        this._flash = null;
+      }
+      busy = true;
+    }
     for (const O of this.dyn.openings) {
       const d = O.target - O.current;
       if (Math.abs(d) > 0.002) {
@@ -1620,7 +1952,7 @@ export class Scene3D {
 
   // ---- Kamera ------------------------------------------------------------
 
-  fit(view = 'iso') {
+  fit(view = 'iso', animate = false) {
     const floors = this.visibleFloors();
     if (!floors.length) return;
     const bs = floors.map(viewBounds);
@@ -1633,17 +1965,66 @@ export class Scene3D {
     const cx = (minX + maxX) / 2;
     const cz = (minY + maxY) / 2;
     const size = Math.max(Math.hypot(maxX - minX, maxY - minY), 3);
-    const fov = (this.camera.fov * Math.PI) / 180;
-    const dist = (size / 2 / Math.tan(fov / 2)) * (this.camera.aspect < 1 ? 1.1 / this.camera.aspect : 1.08);
-    this.controls.target.set(cx, (base + top) / 2 - 0.6, cz);
-    if (view === 'top') this.camera.position.set(cx, base + dist * 1.05, cz + 0.01);
-    else this.camera.position.set(cx - dist * 0.42, base + dist * 0.78, cz + dist * 0.62);
+    const dist = this._distFor(size, 1.08);
+    const target = new THREE.Vector3(cx, (base + top) / 2 - 0.6, cz);
+    const pos =
+      view === 'top' ? new THREE.Vector3(cx, base + dist * 1.05, cz + 0.01) : new THREE.Vector3(cx - dist * 0.42, base + dist * 0.78, cz + dist * 0.62);
     this.camera.near = Math.max(0.05, dist / 200);
     this.camera.far = dist * 20;
     this.camera.updateProjectionMatrix();
-    this.controls.update();
+    this._moveCamera(pos, target, animate);
     this._fitted = true;
+  }
+
+  _distFor(size, k) {
+    const fov = (this.camera.fov * Math.PI) / 180;
+    return (size / 2 / Math.tan(fov / 2)) * (this.camera.aspect < 1 ? (k + 0.05) / this.camera.aspect : k);
+  }
+
+  _moveCamera(pos, target, animate) {
+    if (!animate) {
+      this._camAnim = null;
+      this.controls.target.copy(target);
+      this.camera.position.copy(pos);
+      this.controls.update();
+      this.requestRender();
+      return;
+    }
+    this._camAnim = { fp: this.camera.position.clone(), ft: this.controls.target.clone(), tp: pos, tt: target, t: 0 };
     this.requestRender();
+  }
+
+  /** Kamera auf einen Raum fahren (null = ganzer Plan); der Raum blitzt kurz auf. */
+  focusRoom(room) {
+    if (!room || !this.plan) return this.fit('iso', true);
+    const floor = this.plan.floors.find((f) => f.rooms.some((r) => r.id === room.id));
+    const elev = floor?.elevation || 0;
+    const xs = room.points.map((p) => p[0]);
+    const ys = room.points.map((p) => p[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cz = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const size = Math.max(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), 2.5);
+    const dist = this._distFor(size, 1.45);
+    // Blickrichtung behalten, aber nicht zu flach (sonst verdecken die Wände den Raum)
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    if (dir.y < 0.62) {
+      const h = Math.hypot(dir.x, dir.z) || 1;
+      dir.set((dir.x / h) * 0.78, 0.62, (dir.z / h) * 0.78).normalize();
+    }
+    const target = new THREE.Vector3(cx, elev + 0.4, cz);
+    this._moveCamera(target.clone().addScaledVector(dir, dist), target, true);
+    // kurzes Aufleuchten der Raumkontur
+    if (this._flash) {
+      this.root.remove(this._flash.line);
+      this._flash.line.geometry.dispose();
+      this._flash.line.material.dispose();
+    }
+    const line = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(room.points.map(([x, y]) => new THREE.Vector3(x, elev + 0.03, y))),
+      new THREE.LineBasicMaterial({ color: 0x2ec4b0, transparent: true, opacity: 1 }),
+    );
+    this.root.add(line);
+    this._flash = { line, t: 0 };
   }
 
   // ---- Auswahl per Klick ---------------------------------------------------
@@ -1667,8 +2048,15 @@ export class Scene3D {
       const r = el.getBoundingClientRect();
       ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, this.camera);
-      const hits = ray.intersectObjects(this.root.children, true).filter((h) => h.object.userData.pick && h.object.visible);
-      const target = hits.length ? hits[0].object.userData.pick : null;
+      let target = null;
+      for (const h of ray.intersectObjects(this.root.children, true)) {
+        if (!visibleDeep(h.object)) continue;
+        const pk = pickOf(h);
+        if (pk) {
+          target = pk;
+          break;
+        }
+      }
       this.opts.onPick(target, button === 2 || held > 550 ? 'hold' : 'tap', ev);
     });
   }
@@ -1687,20 +2075,43 @@ export class Scene3D {
   }
 }
 
+function visibleDeep(o) {
+  for (let p = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+}
+
+// Klickziel eines Treffers: direkt am Objekt oder über den Vertex-Bereich im Sammel-Mesh
+function pickOf(hit) {
+  const o = hit.object;
+  if (o.userData.pick) return o.userData.pick;
+  const r = o.userData.ranges;
+  if (!r || hit.faceIndex == null) return null;
+  const v = hit.faceIndex * 3;
+  let lo = 0;
+  let hi = r.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (v < r[mid].start) hi = mid - 1;
+    else if (v >= r[mid].end) lo = mid + 1;
+    else return r[mid].pick;
+  }
+  return null;
+}
+
 function labelStyle(theme, color, value = false) {
   const dark = theme.furnitureMode === 'neon';
   return {
-    fontFamily: "'JetBrains Mono','P3D Mono',monospace",
-    fontSize: value ? '11px' : '11.5px',
-    fontWeight: value ? '700' : '400',
-    color: dark ? theme.label : '#1f2335',
-    background: dark ? 'rgba(19,20,28,0.72)' : 'rgba(255,255,255,0.8)',
-    border: `1px solid ${color || '#7aa2f7'}55`,
-    borderRadius: '5px',
-    padding: '2px 7px',
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    fontSize: value ? '11.5px' : '12px',
+    fontWeight: value ? '700' : '600',
+    color: dark ? '#e6edf5' : '#14202e',
+    background: dark ? 'rgba(13,20,30,0.78)' : 'rgba(255,255,255,0.88)',
+    border: `1px solid ${color || '#2ec4b0'}${dark ? '66' : '88'}`,
+    borderRadius: '99px',
+    padding: '2px 10px',
     whiteSpace: 'nowrap',
-    letterSpacing: '0.02em',
-    textShadow: dark ? `0 0 8px ${color || '#7aa2f7'}66` : 'none',
+    boxShadow: dark ? '0 4px 14px rgba(0,0,0,0.35)' : '0 2px 8px rgba(15,27,43,0.12)',
+    backdropFilter: 'blur(4px)',
   };
 }
 

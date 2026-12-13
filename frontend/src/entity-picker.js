@@ -1,6 +1,6 @@
 // Kleine Entitäts-Auswahl mit Suche (unabhängig von HA-internen Komponenten).
 import { LitElement, html, css, nothing } from 'lit';
-import { baseStyles } from './theme.js';
+import { controlStyles } from './theme.js';
 import { domainOf, friendlyName, formatState } from './ha.js';
 
 export class EntityPicker extends LitElement {
@@ -15,7 +15,7 @@ export class EntityPicker extends LitElement {
   };
 
   static styles = [
-    baseStyles,
+    controlStyles,
     css`
       :host {
         display: block;
@@ -30,8 +30,8 @@ export class EntityPicker extends LitElement {
       .clear,
       .toggle {
         position: absolute;
-        top: 4px;
-        height: 20px;
+        top: 6px;
+        height: 22px;
         width: 22px;
         border: none;
         background: none;
@@ -54,7 +54,7 @@ export class EntityPicker extends LitElement {
         z-index: 20;
         left: 0;
         right: 0;
-        top: 31px;
+        top: 38px;
         max-height: 260px;
         overflow: auto;
         background: var(--p3d-panel);

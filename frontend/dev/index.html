@@ -15,10 +15,28 @@ const cards = [];
 const hass = makeHass((h) => { window.hass = h; if (el) el.hass = h; cards.forEach((c) => (c.hass = h)); });
 window.hass = hass;
 if (!params.has('empty')) hass._plans['plan_demo'] = samplePlan();
+// Lasttest: ?stress=N verteilt N zufällige Möbel über die Räume, ?tick=ms ändert laufend einen fremden Sensor (wie HA)
+if (params.has('stress')) {
+  const types = ['sofa', 'dragon_tree', 'monstera', 'palm', 'chair', 'table', 'echo_dot4', 'radiator', 'shelf', 'cactus', 'office_chair', 'piano', 'aquarium', 'plant', 'nightstand', 'table_plant'];
+  const plan = hass._plans['plan_demo'];
+  const f = plan.floors[0];
+  let seed = 3;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < Number(params.get('stress')); i++) {
+    const type = types[i % types.length];
+    f.items.push({ id: 'st' + i, kind: 'furniture', type, name: type + ' ' + i, x: 0.4 + rnd() * 8, y: 0.4 + rnd() * 7.4, w: 0.5, d: 0.5, h: 0.8, z: 0, rot: Math.round(rnd() * 4) * 90, color: '#8a90a2', entity: null });
+  }
+}
+if (params.has('tick')) {
+  setInterval(() => {
+    const id = 'sensor.rauschen';
+    window.hass.__set?.(id, String(Math.random()));
+  }, Number(params.get('tick')) || 200);
+}
 try { localStorage.setItem('plan3d.view', params.get('view') || 'edit'); } catch (e) {}
 if (params.get('mode') === 'cards') {
   document.body.classList.add('cards-mode');
-  for (const cfg of [{ plan: 'plan_demo', view: '3d', height: 440 }, { plan: 'plan_demo', view: '2d', height: 440 }, { plan: 'plan_demo', view: '3d', walls: 'low', theme: 'day', height: 440 }, { plan: 'plan_demo', view: '3d', camera: 'top', height: 440 }]) {
+  for (const cfg of [{ plan: 'plan_demo', view: '3d', height: 440, rooms: true }, { plan: 'plan_demo', view: '2d', height: 440, rooms: true }, { plan: 'plan_demo', view: '3d', walls: 'low', theme: 'day', height: 440 }, { plan: 'plan_demo', view: '3d', camera: 'top', height: 440 }]) {
     const c = document.createElement('plan3d-card');
     c.setConfig(cfg);
     c.hass = hass;

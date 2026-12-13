@@ -1,6 +1,6 @@
 # 3DPlan – Hinweise für Claude
 
-Eigener 3D-Grundriss für Home Assistant (Integration + Panel + Dashboard-Karte), gebaut nach Vorbild von NeonPlan 3D. Look wie die anderen Projekte des Nutzers (Bridge/Note): dunkel, ruhig, Palette `#7aa2f7` & Co., Schrift JetBrains Mono. Kommunikation, UI-Texte und Commit-Nachrichten auf Deutsch.
+Eigener 3D-Grundriss für Home Assistant (Integration + Panel + Dashboard-Karte), gebaut nach Vorbild von NeonPlan 3D. Oberfläche seit 0.8.0 im Design-Kit von Plan (`remiind/plan`, caweb/RADSrv): Navy `#0b131d`/`#131e2c`, Akzent Türkis `#2ec4b0`, Systemschrift, Radius 9–12 px, Kopfzeile dunkel mit Segment-Schaltern; Hell-Variante über `ui="light"` am Host (folgt dem Look des Plans). 3D-Szene bleibt Neon (Raumfarben aus `PALETTE`). Kommunikation, UI-Texte und Commit-Nachrichten auf Deutsch.
 
 ## Aufbau
 
@@ -18,6 +18,7 @@ frontend/src/               Quellcode des Frontends (Lit + three.js, esbuild)
   view3d.js                 <p3d-view3d>: Lit-Hülle um Scene3D
   panel.js                  <plan3d-panel>: Panel mit Editor/Split/3D/Live, Undo, Autosave
   card.js                   <plan3d-card> + <plan3d-card-editor>
+  roombar.js                <p3d-roombar>: Raumleiste (Chips, Lampen/Anwesenheit), Event focus-room
   thumbnails.js             Vorschaubilder der Bibliothek (Offscreen-Renderer, nutzt die Bau-Methoden von Scene3D)
   neonplan.js               Import von NeonPlan 3D (Export, Vollbackup, .storage) → 3DPlan-Plan
   entity-picker.js, icons.js, theme.js
@@ -61,6 +62,19 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 - Balkon: `deriveRailings(floor)` = Balkonkanten minus Wandstücke der Innenräume auf derselben Geraden (gleiche Schlüssel wie `edgeLines`). 3D `_buildRailings`: Pfosten, Handlauf, Glasfüllung, 1,0 m hoch; 2D als dünne Linie.
 - Böden: Canvas-Texturen `outdoorTexture(kind)` (Dielen, Rasen, Platten) in Graustufen, Farbe aus `ROOM_KINDS[].floor`, UVs in Metern (Kachel = 2 m). 2D: SVG-Muster `p-terrace|p-garden|p-balcony` in Metern, gestrichelter Rand.
 - NeonPlan-Import: `outdoor[]` mit `type` terrace/balcony/lawn → Räume mit passender `kind` (nicht in der `rooms`-Map, damit Türen dorthin Außentüren bleiben).
+
+## Leistung (0.8.0)
+
+- **Inkrementeller Aufbau** (`Scene3D.setPlan`): `_buildKey` (sichtbare Etagen + Darstellungs-Einstellungen) geändert → `rebuild()`, sonst `_patch()`. Je Etage `fs = {group, struct, structKey, items: Map(id → {key, obj, static, box, fresh, batched}), batch}`. `_structKey` = Räume, Wandhöhe/-stärke, Höhe, Fenster/Türen-Geometrie (schneiden Wände aus) → nur dann Räume/Wände/Geländer neu. `_itemKey` = JSON des Objekts (+ structKey bei Fenster/Tür/Sensor, + Wandhöhe bei Lampen). dyn-Einträge tragen `_o` (Besitzer `s:<etage>`/`i:<id>`, `_tag`/`_dropOwner`), Personen-Figuren werden dabei mit entfernt.
+- **Bündeln** (`_rebatch`): statische Möbel (keine dyn-Einträge, kein Licht, keine CSS2D-Beschriftung) werden je Material zu einem Mesh/LineSegments zusammengeführt; Einzelobjekte bleiben unsichtbar als Quelle. Klick: `userData.ranges` (Vertex-Bereiche → pick) mit Binärsuche (`pickOf`), Sichtbarkeit über `visibleDeep`. Geändertes Objekt im Bündel → sofort ohne die frischen neu bündeln; frische Objekte bleiben lose, nach 1,2 s Ruhe alles neu (`_scheduleBatch`). Voraussetzung: **gemeinsame Materialien** über `_cached()` (`_materials`, `_extraMat`, Möbelglas; `userData.shared` → beim Entfernen einzelner Objekte nicht dispose).
+- Auswahlrahmen aus `st.box` (`boxOf`, ohne `userData.noBox` wie den Lampen-Bodenschein).
+- **hass-Filter**: `Scene3D.setHass` vergleicht nur die Zustandsobjekte der beobachteten Entitäten (`_watch` aus dyn, `_watchStates`); `plan2d.shouldUpdate` ignoriert hass im Editor und vergleicht im Live-Modus nur eigene Entitäten; Panel zeichnet bei reinem hass-Wechsel nicht neu (gleiche areas/entities/devices/user), sondern reicht hass an `p3d-plan2d`, `p3d-view3d`, `p3d-entity-picker`, `p3d-roombar` weiter.
+- Canvas ohne `antialias` (MSAA macht das Render-Target), dynamische Auflösung in `_frame` (Qualität auto: > 24 langsame Bilder > 40 ms → Pixelverhältnis −0,25, minimal 0,75). Kanten nur für Teile < 2400 Vertices.
+- Lasttest: `frontend/dev/index.html?view=3d&stress=300` (300 Zufallsmöbel), `&tick=200` ändert laufend einen fremden Sensor.
+
+## Raumleiste (0.8.0)
+
+- `<p3d-roombar>` (Panel unter der Kopfzeile, Karte mit `rooms: true`): Chips je Raum der gezeigten Etage(n), Lampen-an-Zähler und Anwesenheitspunkt, eigener hass-Filter. Event `focus-room` → Panel/Karte wechseln ggf. die Etage und rufen `focusRoom(room)` an `p3d-plan2d` (animierter Ausschnitt `_animateView`, Raum blitzt türkis auf) und `p3d-view3d` → `Scene3D.focusRoom` (Kamerafahrt `_camAnim` 0,65 s, Blickrichtung bleibt, nicht flacher als ~38°, Konturlinie blitzt auf). `null` = ganzer Plan. Benutzer-Eingriff (`controls` start) bricht die Fahrt ab.
 
 ## Stolpersteine (gelernt)
 

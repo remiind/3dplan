@@ -6,6 +6,7 @@ import { activate, api, canToggle, moreInfo } from './ha.js';
 import { icon } from './icons.js';
 import './plan2d.js';
 import './view3d.js';
+import './roombar.js';
 
 const DEFAULTS = {
   plan: '',
@@ -20,6 +21,7 @@ const DEFAULTS = {
   camera: 'iso',
   tap_action: 'toggle',
   switcher: true,
+  rooms: false,
 };
 
 export class Plan3DCard extends LitElement {
@@ -30,6 +32,7 @@ export class Plan3DCard extends LitElement {
     _err: { state: true },
     _view: { state: true },
     _floor: { state: true },
+    _room: { state: true },
   };
 
   static getConfigElement() {
@@ -73,6 +76,8 @@ export class Plan3DCard extends LitElement {
   }
 
   updated(changed) {
+    const ui = (this._config?.theme || this._plan?.settings?.theme) === 'day' ? 'light' : 'dark';
+    if (this.getAttribute('ui') !== ui) this.setAttribute('ui', ui);
     if (changed.has('hass') && this.hass) {
       if (!this._loaded) this._load();
       if (!this._sub) this._subscribe();
@@ -125,6 +130,17 @@ export class Plan3DCard extends LitElement {
     if (tap === 'toggle') activate(this.hass, target.entity);
   }
 
+  async _onFocusRoom(e) {
+    const room = e.detail.room;
+    this._room = room?.id || null;
+    if (room && this._floor !== 'all') {
+      const f = this._plan.floors.find((x) => x.rooms.some((r) => r.id === room.id));
+      if (f && f.id !== this._floor) this._floor = f.id;
+    }
+    await this.updateComplete;
+    this.renderRoot.querySelector('p3d-plan2d, p3d-view3d')?.focusRoom?.(room);
+  }
+
   render() {
     const c = this._config;
     if (!c) return nothing;
@@ -154,15 +170,28 @@ export class Plan3DCard extends LitElement {
                 @pick=${this._onPick}
               ></p3d-view3d>`}
         </div>
-        ${c.switcher !== false
-          ? html`<div class="bar">
-              <button class=${this._view === '3d' ? 'on' : ''} @click=${() => (this._view = '3d')} title="3D">${icon('cube', 14)}</button>
-              <button class=${this._view === '2d' ? 'on' : ''} @click=${() => (this._view = '2d')} title="2D Live">${icon('map', 14)}</button>
-              ${floors.length > 1
-                ? html`<select @change=${(e) => (this._floor = e.target.value)}>
-                    ${this._view === '3d' ? html`<option value="all" ?selected=${this._floor === 'all'}>Alle Etagen</option>` : nothing}
-                    ${floors.map((f) => html`<option value=${f.id} ?selected=${f.id === floorId}>${f.name}</option>`)}
-                  </select>`
+        ${c.switcher !== false || c.rooms
+          ? html`<div class="top">
+              ${c.switcher !== false
+                ? html`<div class="bar">
+                    <button class=${this._view === '3d' ? 'on' : ''} @click=${() => (this._view = '3d')} title="3D">${icon('cube', 15)}</button>
+                    <button class=${this._view === '2d' ? 'on' : ''} @click=${() => (this._view = '2d')} title="2D Live">${icon('map', 15)}</button>
+                    ${floors.length > 1
+                      ? html`<select @change=${(e) => (this._floor = e.target.value)}>
+                          ${this._view === '3d' ? html`<option value="all" ?selected=${this._floor === 'all'}>Alle Etagen</option>` : nothing}
+                          ${floors.map((f) => html`<option value=${f.id} ?selected=${f.id === floorId}>${f.name}</option>`)}
+                        </select>`
+                      : nothing}
+                  </div>`
+                : nothing}
+              ${c.rooms
+                ? html`<p3d-roombar
+                    .plan=${plan}
+                    .floors=${floorId === 'all' ? floors : [floor]}
+                    .hass=${this.hass}
+                    .active=${this._room}
+                    @focus-room=${this._onFocusRoom}
+                  ></p3d-roombar>`
                 : nothing}
             </div>`
           : nothing}
@@ -183,7 +212,7 @@ export class Plan3DCard extends LitElement {
         overflow: hidden;
         height: 100%;
         min-height: 160px;
-        background: #12131c;
+        background: #0c121b;
         border-radius: var(--ha-card-border-radius, 12px);
       }
       ha-card.day {
@@ -201,36 +230,61 @@ export class Plan3DCard extends LitElement {
         padding: 18px;
         color: var(--p3d-muted);
       }
-      .bar {
+      .top {
         position: absolute;
         top: 10px;
         left: 10px;
+        right: 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        z-index: 3;
+        pointer-events: none;
+      }
+      .top > * {
+        pointer-events: auto;
+      }
+      .bar {
         display: flex;
         gap: 5px;
-        z-index: 3;
+        flex: none;
       }
       .bar button,
       .bar select {
-        height: 28px;
-        border-radius: 6px;
-        border: 1px solid #2f3549;
-        background: rgba(19, 20, 28, 0.82);
-        color: #c0caf5;
-        backdrop-filter: blur(6px);
+        height: 32px;
+        border-radius: 9px;
+        border: 1px solid var(--p3d-border);
+        background: color-mix(in srgb, var(--p3d-panel) 86%, transparent);
+        color: var(--p3d-text);
+        backdrop-filter: blur(8px);
+        font-weight: 600;
       }
       .bar button {
-        width: 30px;
+        width: 34px;
         display: grid;
         place-items: center;
         padding: 0;
       }
       .bar select {
         width: auto;
-        padding: 0 6px;
+        padding: 0 8px;
       }
       .bar button.on {
-        border-color: #7aa2f7;
-        color: #7aa2f7;
+        background: var(--p3d-accent);
+        border-color: var(--p3d-accent);
+        color: var(--p3d-accent-ink);
+      }
+      p3d-roombar {
+        flex: 1;
+        min-width: 0;
+        --p3d-panel: color-mix(in srgb, #131e2c 86%, transparent);
+      }
+      :host([ui='light']) p3d-roombar {
+        --p3d-panel: color-mix(in srgb, #ffffff 88%, transparent);
+      }
+      p3d-roombar::part(bar) {
+        padding: 0 2px;
+        mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent 100%);
       }
     `,
   ];
@@ -313,6 +367,7 @@ export class Plan3DCardEditor extends LitElement {
         </div>
         ${chk('Raumnamen anzeigen', 'labels')}
         ${chk('Umschalter 2D/3D anzeigen', 'switcher')}
+        ${chk('Raumleiste anzeigen (Klick zoomt auf den Raum)', 'rooms')}
         ${chk('Ganze Höhe füllen (Panel-Ansicht)', 'fill')}
       </div>
     `;
@@ -326,6 +381,10 @@ export class Plan3DCardEditor extends LitElement {
         --p3d-muted: var(--secondary-text-color, #8a90a2);
         --p3d-bg-deep: var(--card-background-color, #13141c);
         --p3d-border: var(--divider-color, #2f3549);
+        --p3d-panel: var(--card-background-color, #131e2c);
+        --p3d-panel-2: var(--secondary-background-color, #1a2738);
+        --p3d-accent: var(--primary-color, #2ec4b0);
+        --p3d-accent-soft: transparent;
         color: var(--p3d-text);
       }
       .ed {

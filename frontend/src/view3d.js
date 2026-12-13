@@ -22,7 +22,7 @@ export class View3D extends LitElement {
       display: block;
       position: relative;
       overflow: hidden;
-      background: #12131c;
+      background: #0d1119;
     }
     .stage {
       position: absolute;
@@ -30,35 +30,37 @@ export class View3D extends LitElement {
     }
     .tools {
       position: absolute;
-      right: 10px;
-      bottom: 10px;
+      right: 12px;
+      bottom: 12px;
       display: flex;
       gap: 6px;
       z-index: 2;
     }
     .tools button {
-      height: 28px;
-      min-width: 28px;
-      padding: 0 8px;
-      border-radius: 6px;
-      border: 1px solid #2f3549;
-      background: rgba(19, 20, 28, 0.82);
-      color: #c0caf5;
-      font: 11px 'JetBrains Mono', 'P3D Mono', monospace;
+      min-width: 32px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--p3d-border, #26364b);
+      background: color-mix(in srgb, var(--p3d-panel, #131e2c) 86%, transparent);
+      color: var(--p3d-text, #e6edf5);
+      font: 600 12.5px var(--p3d-font, system-ui, sans-serif);
       cursor: pointer;
-      backdrop-filter: blur(6px);
+      backdrop-filter: blur(8px);
+      box-shadow: var(--p3d-shadow, 0 6px 20px rgba(0, 0, 0, 0.25));
+      transition: border-color 0.12s, color 0.12s;
     }
     .tools button:hover {
-      border-color: #7aa2f7;
-      color: #7aa2f7;
+      border-color: var(--p3d-accent, #2ec4b0);
+      color: var(--p3d-accent, #2ec4b0);
     }
     .err {
       position: absolute;
       inset: 0;
       display: grid;
       place-items: center;
-      color: #8a90a2;
-      font: 12px 'JetBrains Mono', 'P3D Mono', monospace;
+      color: var(--p3d-muted, #8fa0b4);
+      font: 13px var(--p3d-font, system-ui, sans-serif);
       padding: 20px;
       text-align: center;
     }
@@ -138,6 +140,10 @@ export class View3D extends LitElement {
 
   fit(view) {
     this.scene?.fit(view || this.camera);
+  }
+
+  focusRoom(room) {
+    this.scene?.focusRoom(room);
   }
 
   disconnectedCallback() {

@@ -44,7 +44,7 @@ export class Plan2D extends LitElement {
       display: block;
       position: relative;
       overflow: hidden;
-      background: var(--p3d-bg-deep, #13141c);
+      background: var(--p3d-bg-deep, #0b131d);
       user-select: none;
       -webkit-user-select: none;
       touch-action: none;
@@ -58,10 +58,10 @@ export class Plan2D extends LitElement {
       display: block;
     }
     .room-label {
-      font-family: 'JetBrains Mono', 'P3D Mono', monospace;
-      fill: #c0caf5;
+      font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      fill: #e6edf5;
       paint-order: stroke;
-      stroke: #13141c;
+      stroke: #0b131d;
       stroke-linejoin: round;
       pointer-events: none;
     }
@@ -70,14 +70,14 @@ export class Plan2D extends LitElement {
       stroke: #ffffff;
     }
     .dim {
-      font-family: 'JetBrains Mono', 'P3D Mono', monospace;
+      font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       fill: #e0af68;
       paint-order: stroke;
       stroke: #13141c;
       pointer-events: none;
     }
     .item-label {
-      font-family: 'JetBrains Mono', 'P3D Mono', monospace;
+      font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       fill: #c0caf5;
       pointer-events: none;
       opacity: 0.85;
@@ -88,31 +88,35 @@ export class Plan2D extends LitElement {
     .hint {
       position: absolute;
       left: 12px;
-      bottom: 10px;
-      padding: 5px 9px;
-      border-radius: 6px;
-      background: rgba(19, 20, 28, 0.85);
-      border: 1px solid #2f3549;
-      color: #8a90a2;
-      font: 11px 'JetBrains Mono', 'P3D Mono', monospace;
+      bottom: 12px;
+      padding: 7px 11px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--p3d-panel, #131e2c) 88%, transparent);
+      border: 1px solid var(--p3d-border, #26364b);
+      color: var(--p3d-muted, #8fa0b4);
+      font: 500 12px var(--p3d-font, system-ui, sans-serif);
       pointer-events: none;
+      backdrop-filter: blur(8px);
     }
     .fitbtn {
       position: absolute;
-      right: 10px;
-      bottom: 10px;
-      height: 28px;
-      padding: 0 9px;
-      border-radius: 6px;
-      border: 1px solid #2f3549;
-      background: rgba(19, 20, 28, 0.82);
-      color: #c0caf5;
-      font: 11px 'JetBrains Mono', 'P3D Mono', monospace;
+      right: 12px;
+      bottom: 12px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--p3d-border, #26364b);
+      background: color-mix(in srgb, var(--p3d-panel, #131e2c) 86%, transparent);
+      color: var(--p3d-text, #e6edf5);
+      font: 600 12.5px var(--p3d-font, system-ui, sans-serif);
       cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: var(--p3d-shadow, 0 6px 20px rgba(0, 0, 0, 0.25));
+      transition: border-color 0.12s, color 0.12s;
     }
     .fitbtn:hover {
-      border-color: #7aa2f7;
-      color: #7aa2f7;
+      border-color: var(--p3d-accent, #2ec4b0);
+      color: var(--p3d-accent, #2ec4b0);
     }
     .pulse {
       animation: pulse 1.8s ease-in-out infinite;
@@ -159,6 +163,29 @@ export class Plan2D extends LitElement {
     this._ro?.disconnect();
   }
 
+  // HA schickt bei jeder Zustandsänderung im System ein neues hass. Der Editor braucht keine
+  // Zustände, der Live-Plan nur die seiner Entitäten – sonst kein Neuzeichnen.
+  shouldUpdate(changed) {
+    if (changed.size === 1 && changed.has('hass')) {
+      const old = changed.get('hass');
+      if (!old || !this.floor) return true;
+      if (this.mode !== 'live') return false;
+      const st = this.hass?.states || {};
+      const os = old.states || {};
+      if (st === os) return false;
+      for (const r of this.floor.rooms) {
+        if (r.presence && st[r.presence] !== os[r.presence]) return true;
+        if (r.cover && st[r.cover] !== os[r.cover]) return true;
+      }
+      for (const it of this.floor.items) {
+        if (it.entity && st[it.entity] !== os[it.entity]) return true;
+        if (it.cover && st[it.cover] !== os[it.cover]) return true;
+      }
+      return false;
+    }
+    return true;
+  }
+
   updated(changed) {
     if (changed.has('floor') && this.floor && this._fitted !== this.floor.id) {
       this._userView = false;
@@ -169,18 +196,64 @@ export class Plan2D extends LitElement {
 
   // ---- Ansicht -----------------------------------------------------------
 
-  fit() {
+  fit(animate = false) {
     if (!this.floor) return;
+    const v = this._viewFor(viewBounds(this.floor), 40);
+    if (!v) return;
+    if (animate) this._animateView(v);
+    else this._view = v;
+    this._fitted = this.floor.id;
+  }
+
+  _viewFor(b, pad) {
     const w = this.clientWidth;
     const h = this.clientHeight;
-    if (!w || !h) return;
-    const b = viewBounds(this.floor);
-    const pad = 40;
+    if (!w || !h) return null;
     const bw = Math.max(1, b.maxX - b.minX);
     const bh = Math.max(1, b.maxY - b.minY);
     const s = Math.max(8, Math.min(400, Math.min((w - pad * 2) / bw, (h - pad * 2) / bh)));
-    this._view = { s, tx: (w - bw * s) / 2 - b.minX * s, ty: (h - bh * s) / 2 - b.minY * s };
-    this._fitted = this.floor.id;
+    return { s, tx: (w - bw * s) / 2 - b.minX * s, ty: (h - bh * s) / 2 - b.minY * s };
+  }
+
+  /** Auf einen Raum zoomen (null = ganzer Plan), weich animiert; der Raum leuchtet kurz auf. */
+  focusRoom(room) {
+    if (!room) {
+      this._userView = false;
+      this.fit(true);
+      return;
+    }
+    const xs = room.points.map((p) => p[0]);
+    const ys = room.points.map((p) => p[1]);
+    const m = 0.4;
+    const v = this._viewFor({ minX: Math.min(...xs) - m, maxX: Math.max(...xs) + m, minY: Math.min(...ys) - m, maxY: Math.max(...ys) + m }, 50);
+    if (!v) return;
+    this._userView = true;
+    this._animateView(v);
+    this._flash = room.id;
+    clearTimeout(this._flashT);
+    this._flashT = setTimeout(() => {
+      this._flash = null;
+      this.requestUpdate();
+    }, 1400);
+  }
+
+  _animateView(to) {
+    cancelAnimationFrame(this._viewAnim);
+    const from = { ...this._view };
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / 380);
+      const e = 1 - Math.pow(1 - t, 3);
+      // Maßstab logarithmisch, Verschiebung so, dass die Bildmitte gleichmäßig wandert
+      const s = from.s * Math.pow(to.s / from.s, e);
+      const cx = this.clientWidth / 2;
+      const cy = this.clientHeight / 2;
+      const px = (cx - from.tx) / from.s + ((cx - to.tx) / to.s - (cx - from.tx) / from.s) * e;
+      const py = (cy - from.ty) / from.s + ((cy - to.ty) / to.s - (cy - from.ty) / from.s) * e;
+      this._view = { s, tx: cx - px * s, ty: cy - py * s };
+      if (t < 1) this._viewAnim = requestAnimationFrame(step);
+    };
+    this._viewAnim = requestAnimationFrame(step);
   }
 
   zoomBy(f, cx = this.clientWidth / 2, cy = this.clientHeight / 2) {
@@ -630,20 +703,21 @@ export class Plan2D extends LitElement {
     const pts = r.points.map((p) => p.join(',')).join(' ');
     const sel = this.selection?.type === 'room' && this.selection.id === r.id;
     const kind = roomKind(r);
+    const flash = this._flash === r.id;
     if (kind.outdoor) {
       // Außenbereich: Muster (Holzdielen, Rasen, Platten), gestrichelter Rand statt Wand
       const f = this.mode === 'live' ? this._roomFill(r) : null;
       return svg`<g data-room=${r.id} style="cursor:${this.mode === 'edit' && this.tool === 'select' ? 'move' : 'default'}">
         <polygon data-room=${r.id} points=${pts} fill="url(#p-${kind.id})" />
         ${f && f.op > 0.09 ? svg`<polygon points=${pts} fill=${f.fill} fill-opacity=${f.op} style="pointer-events:none" />` : nothing}
-        <polygon points=${pts} fill="none" stroke=${sel ? r.color : kind.floor} stroke-opacity=${sel ? 1 : 0.8} stroke-width=${sel ? 2 : 1.2}
-          stroke-dasharray=${sel ? 'none' : '5 4'} vector-effect="non-scaling-stroke" style="pointer-events:none" />
+        <polygon points=${pts} fill="none" stroke=${flash ? '#2ec4b0' : sel ? r.color : kind.floor} stroke-opacity=${sel || flash ? 1 : 0.8} stroke-width=${flash ? 3 : sel ? 2 : 1.2}
+          stroke-dasharray=${sel || flash ? 'none' : '5 4'} vector-effect="non-scaling-stroke" style="pointer-events:none" />
       </g>`;
     }
     const f = this._roomFill(r);
     const stroke = this.mode === 'live' && !this.plan?.settings?.colored_floors ? '#3a4160' : r.color;
-    return svg`<polygon data-room=${r.id} points=${pts} fill=${f.fill} fill-opacity=${f.op}
-      stroke=${stroke} stroke-opacity=${sel ? 1 : 0.55} stroke-width=${sel ? 2 : 1} vector-effect="non-scaling-stroke"
+    return svg`<polygon data-room=${r.id} points=${pts} fill=${f.fill} fill-opacity=${flash ? Math.max(f.op, 0.2) : f.op}
+      class=${flash ? 'flash' : ''} stroke=${flash ? '#2ec4b0' : stroke} stroke-opacity=${sel || flash ? 1 : 0.55} stroke-width=${flash ? 3 : sel ? 2 : 1} vector-effect="non-scaling-stroke"
       style="cursor:${this.mode === 'edit' && this.tool === 'select' ? 'move' : 'default'}" />`;
   }
 
@@ -998,7 +1072,7 @@ export class Plan2D extends LitElement {
     if (this.mode !== 'edit' || !this.selection) return nothing;
     const s = this._view.s;
     const hr = 6 / s;
-    const handle = (x, y, kind, index = -1, color = '#7aa2f7', shape = 'circle') =>
+    const handle = (x, y, kind, index = -1, color = '#2ec4b0', shape = 'circle') =>
       shape === 'circle'
         ? svg`<circle data-handle=${kind} data-index=${index} cx=${x} cy=${y} r=${hr} fill="#13141c" stroke=${color} stroke-width="2" vector-effect="non-scaling-stroke" style="cursor:pointer" />`
         : svg`<rect data-handle=${kind} data-index=${index} x=${x - hr} y=${y - hr} width=${hr * 2} height=${hr * 2} fill="#13141c" stroke=${color} stroke-width="2" vector-effect="non-scaling-stroke" style="cursor:nwse-resize" />`;
@@ -1021,7 +1095,7 @@ export class Plan2D extends LitElement {
           dims.push(svg`<text class="dim" font-size=${10.5 / s} stroke-width=${3 / s} text-anchor="middle"
             transform="translate(${mx} ${my}) rotate(${ang + flip}) translate(0 ${-7 / s})">${len.toFixed(2)} m</text>`);
         }
-        mids.push(svg`<circle data-handle="mid" data-index=${i} cx=${mx} cy=${my} r=${hr * 0.7} fill="#7aa2f7" fill-opacity="0.5" style="cursor:copy" />`);
+        mids.push(svg`<circle data-handle="mid" data-index=${i} cx=${mx} cy=${my} r=${hr * 0.7} fill="#2ec4b0" fill-opacity="0.5" style="cursor:copy" />`);
       }
       return svg`${dims}${mids}${r.points.map((p, i) => handle(p[0], p[1], 'vertex', i))}`;
     }
@@ -1034,10 +1108,10 @@ export class Plan2D extends LitElement {
     const ry = it.y - Math.cos(a) * (it.d / 2 + 22 / s);
     const topMid = [it.x + Math.sin(a) * (it.d / 2), it.y - Math.cos(a) * (it.d / 2)];
     return svg`
-      <polygon points=${corners.map((p) => p.join(',')).join(' ')} fill="none" stroke="#7aa2f7" stroke-dasharray="4 3" stroke-width="1.5" vector-effect="non-scaling-stroke" style="pointer-events:none" />
-      <line x1=${topMid[0]} y1=${topMid[1]} x2=${rx} y2=${ry} stroke="#7aa2f7" stroke-width="1" vector-effect="non-scaling-stroke" />
+      <polygon points=${corners.map((p) => p.join(',')).join(' ')} fill="none" stroke="#2ec4b0" stroke-dasharray="4 3" stroke-width="1.5" vector-effect="non-scaling-stroke" style="pointer-events:none" />
+      <line x1=${topMid[0]} y1=${topMid[1]} x2=${rx} y2=${ry} stroke="#2ec4b0" stroke-width="1" vector-effect="non-scaling-stroke" />
       ${handle(rx, ry, 'rotate', -1, '#bb9af7')}
-      ${handle(corners[2][0], corners[2][1], 'resize', -1, '#7aa2f7', 'rect')}
+      ${handle(corners[2][0], corners[2][1], 'resize', -1, '#2ec4b0', 'rect')}
       <text class="dim" font-size=${10 / s} stroke-width=${3 / s} x=${corners[2][0] + 10 / s} y=${corners[2][1] + 14 / s}>${it.w.toFixed(2)} × ${it.d.toFixed(2)} m</text>`;
   }
 
@@ -1051,15 +1125,15 @@ export class Plan2D extends LitElement {
       const w = Math.abs(b[0] - a[0]);
       const h = Math.abs(b[1] - a[1]);
       const s = this._view.s;
-      return svg`<rect x=${x} y=${y} width=${w} height=${h} fill="#7aa2f7" fill-opacity="0.12" stroke="#7aa2f7" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
+      return svg`<rect x=${x} y=${y} width=${w} height=${h} fill="#2ec4b0" fill-opacity="0.12" stroke="#2ec4b0" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
         <text class="dim" x=${x + w / 2} y=${y - 6 / s} text-anchor="middle" font-size=${11 / s} stroke-width=${3 / s}>${w.toFixed(2)} × ${h.toFixed(2)} m</text>`;
     }
     if (d.points) {
       const pts = [...d.points, ...(d.cursor ? [d.cursor] : [])];
-      const color = this.tool === 'calibrate' ? '#e0af68' : '#7aa2f7';
+      const color = this.tool === 'calibrate' ? '#e0af68' : '#2ec4b0';
       const s = this._view.s;
       const last = pts.length >= 2 ? Math.hypot(pts[pts.length - 1][0] - pts[pts.length - 2][0], pts[pts.length - 1][1] - pts[pts.length - 2][1]) : 0;
-      return svg`<polyline points=${pts.map((p) => p.join(',')).join(' ')} fill=${this.tool === 'poly' ? '#7aa2f7' : 'none'} fill-opacity="0.08" stroke=${color} stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
+      return svg`<polyline points=${pts.map((p) => p.join(',')).join(' ')} fill=${this.tool === 'poly' ? '#2ec4b0' : 'none'} fill-opacity="0.08" stroke=${color} stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
         ${d.points.map((p) => svg`<circle cx=${p[0]} cy=${p[1]} r=${4 / s} fill=${color} />`)}
         ${d.cursor && last ? svg`<text class="dim" x=${d.cursor[0] + 8 / s} y=${d.cursor[1] - 8 / s} font-size=${11 / s} stroke-width=${3 / s}>${last.toFixed(2)} m</text>` : nothing}`;
     }

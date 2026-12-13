@@ -1,4 +1,4 @@
-// Look von 3DPlan: dunkel und ruhig wie Bridge/Note, Schrift JetBrains Mono.
+// Look von 3DPlan: Oberfläche im Design-Kit von Plan (Systemschrift, Türkis), Beschriftungen im Plan in JetBrains Mono.
 import { css } from 'lit';
 import mono400 from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2';
 import mono700 from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2';
@@ -15,29 +15,69 @@ export function installFonts() {
   document.head.appendChild(style);
 }
 
-export const baseStyles = css`
+// Oberfläche nach dem Design-Kit von Plan/RADSrv: dunkles Navy, Akzent Türkis, Systemschrift,
+// runde Ecken. Hell-Variante über das Attribut ui="light" am Host.
+export const themeVars = css`
   :host {
-    --p3d-bg: #1a1b26;
-    --p3d-bg-deep: #13141c;
-    --p3d-panel: #1f2335;
-    --p3d-panel-2: #24283b;
-    --p3d-hover: #2a2f45;
-    --p3d-border: #2f3549;
-    --p3d-text: #c0caf5;
-    --p3d-muted: #8a90a2;
-    --p3d-dim: #565f89;
-    --p3d-accent: #7aa2f7;
-    --p3d-accent-soft: rgba(122, 162, 247, 0.14);
-    --p3d-ok: #9ece6a;
-    --p3d-warn: #e0af68;
-    --p3d-danger: #f7768e;
-    --p3d-radius: 6px;
-    --p3d-font: 'JetBrains Mono', 'P3D Mono', 'Cascadia Code', Consolas, monospace;
+    --p3d-bg: #0b131d;
+    --p3d-bg-deep: #0b131d;
+    --p3d-panel: #131e2c;
+    --p3d-panel-2: #1a2738;
+    --p3d-hover: #1f2e42;
+    --p3d-border: #26364b;
+    --p3d-text: #e6edf5;
+    --p3d-muted: #8fa0b4;
+    --p3d-dim: #5f7088;
+    --p3d-accent: #2ec4b0;
+    --p3d-accent-ink: #06201c;
+    --p3d-accent-soft: #123a37;
+    --p3d-head: #08101a;
+    --p3d-head-line: #1a2738;
+    --p3d-head-ink: #c9d5e3;
+    --p3d-head-on: #ffffff;
+    --p3d-ok: #45d38a;
+    --p3d-ok-bg: #123524;
+    --p3d-warn: #f0b24a;
+    --p3d-warn-bg: #3b2b0c;
+    --p3d-danger: #ff7a86;
+    --p3d-danger-bg: #40161c;
+    --p3d-radius: 9px;
+    --p3d-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.25);
+    --p3d-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --p3d-mono: 'JetBrains Mono', 'P3D Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
     font-family: var(--p3d-font);
     color: var(--p3d-text);
-    font-size: 12.5px;
+    font-size: 13.5px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
   }
+  :host([ui='light']) {
+    --p3d-bg: #f3f6f9;
+    --p3d-bg-deep: #f3f6f9;
+    --p3d-panel: #ffffff;
+    --p3d-panel-2: #eef2f6;
+    --p3d-hover: #e8edf3;
+    --p3d-border: #dde4ec;
+    --p3d-text: #14202e;
+    --p3d-muted: #5d6b7c;
+    --p3d-dim: #8a97a8;
+    --p3d-accent: #0c8f80;
+    --p3d-accent-ink: #ffffff;
+    --p3d-accent-soft: #dff4f0;
+    --p3d-head: #0f1b2b;
+    --p3d-head-line: #22344b;
+    --p3d-ok: #178a4f;
+    --p3d-ok-bg: #dcf3e6;
+    --p3d-warn: #b26a00;
+    --p3d-warn-bg: #fdecc8;
+    --p3d-danger: #c22f3d;
+    --p3d-danger-bg: #fbdfe2;
+    --p3d-shadow: 0 1px 2px rgba(15, 27, 43, 0.06), 0 6px 20px rgba(15, 27, 43, 0.05);
+  }
+`;
+
+// Bedienelemente; nutzen die Variablen des umgebenden Hosts (Panel/Karte)
+export const controlStyles = css`
   * {
     box-sizing: border-box;
   }
@@ -54,23 +94,26 @@ export const baseStyles = css`
   .btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
+    gap: 7px;
+    height: 34px;
+    padding: 0 13px;
     border-radius: var(--p3d-radius);
     border: 1px solid var(--p3d-border);
-    background: var(--p3d-panel-2);
+    background: var(--p3d-panel);
+    font-weight: 600;
     white-space: nowrap;
-    transition: background 0.12s, border-color 0.12s;
+    transition: background 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s;
   }
   .btn:hover {
-    background: var(--p3d-hover);
+    background: var(--p3d-panel-2);
   }
   .btn.primary {
     background: var(--p3d-accent);
     border-color: var(--p3d-accent);
-    color: #13141c;
-    font-weight: 700;
+    color: var(--p3d-accent-ink);
+  }
+  .btn.primary:hover {
+    filter: brightness(1.08);
   }
   .btn.ghost {
     background: none;
@@ -84,18 +127,25 @@ export const baseStyles = css`
     border-color: var(--p3d-accent);
     color: var(--p3d-accent);
   }
-  .btn.danger:hover {
-    border-color: var(--p3d-danger);
+  .btn.danger {
     color: var(--p3d-danger);
   }
+  .btn.danger:hover {
+    border-color: var(--p3d-danger);
+    background: var(--p3d-danger-bg);
+  }
   .btn[disabled] {
-    opacity: 0.45;
+    opacity: 0.4;
     pointer-events: none;
   }
   .icon-btn {
-    width: 30px;
+    width: 34px;
     padding: 0;
     justify-content: center;
+  }
+  .btn svg,
+  .tb svg {
+    flex: none;
   }
   input[type='text'],
   input[type='number'],
@@ -103,17 +153,23 @@ export const baseStyles = css`
   select,
   textarea {
     width: 100%;
-    height: 28px;
-    padding: 0 8px;
+    height: 34px;
+    padding: 0 10px;
     border-radius: var(--p3d-radius);
     border: 1px solid var(--p3d-border);
-    background: var(--p3d-bg-deep);
+    background: var(--p3d-panel);
     outline: none;
+    transition: border-color 0.12s, box-shadow 0.12s;
+  }
+  textarea {
+    height: auto;
+    padding: 8px 10px;
   }
   input:focus,
   select:focus,
   textarea:focus {
     border-color: var(--p3d-accent);
+    box-shadow: 0 0 0 3px var(--p3d-accent-soft);
   }
   input[type='range'] {
     width: 100%;
@@ -121,16 +177,22 @@ export const baseStyles = css`
   }
   input[type='checkbox'] {
     accent-color: var(--p3d-accent);
+    width: 16px;
+    height: 16px;
   }
   label.field {
     display: flex;
     flex-direction: column;
     gap: 4px;
     color: var(--p3d-muted);
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 500;
+    min-width: 0;
   }
   label.field > span {
-    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .row {
     display: flex;
@@ -168,11 +230,13 @@ export const baseStyles = css`
   }
 `;
 
+export const baseStyles = [themeVars, controlStyles];
+
 // Farben der 3D-Szene je Theme
 export const SCENE_THEMES = {
   neon: {
-    background: 0x12131c,
-    ground: 0x161824,
+    background: 0x0c121b,
+    ground: 0x111824,
     floor: 0x454d6b,
     floorTint: 0.22,
     wall: 0x2a3045,

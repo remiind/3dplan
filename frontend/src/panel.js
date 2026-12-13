@@ -3,6 +3,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { baseStyles, installFonts } from './theme.js';
 import { icon } from './icons.js';
 import { onThumbnails, requestThumbnails, thumbnail } from './thumbnails.js';
+import './roombar.js';
 import {
   CATALOG,
   CATEGORIES,
@@ -74,6 +75,7 @@ export class Plan3DPanel extends LitElement {
     _libCat: { state: true },
     _libQuery: { state: true },
     _thumbRev: { state: true },
+    _focusRoom: { state: true },
   };
 
   constructor() {
@@ -119,7 +121,23 @@ export class Plan3DPanel extends LitElement {
     if (this._saveState === 'dirty') this._save();
   }
 
+  // Neues hass (kommt bei jeder Zustandsänderung in HA) nicht das ganze Panel neu zeichnen lassen:
+  // nur an die Ansichten weiterreichen, die selbst entscheiden, ob sie etwas betrifft.
+  shouldUpdate(changed) {
+    if (changed.size === 1 && changed.has('hass') && this._initStarted && this._plan) {
+      const old = changed.get('hass');
+      const h = this.hass;
+      if (old && h && old.areas === h.areas && old.entities === h.entities && old.devices === h.devices && old.user === h.user) {
+        for (const el of this.renderRoot.querySelectorAll('p3d-plan2d, p3d-view3d, p3d-entity-picker, p3d-roombar')) el.hass = h;
+        return false;
+      }
+    }
+    return true;
+  }
+
   updated(changed) {
+    const ui = this._plan?.settings?.theme === 'day' ? 'light' : 'dark';
+    if (this.getAttribute('ui') !== ui) this.setAttribute('ui', ui);
     if (changed.has('hass') && this.hass && !this._initStarted) {
       this._initStarted = true;
       this._init();
@@ -629,6 +647,14 @@ export class Plan3DPanel extends LitElement {
     return html`
       <div class="app ${this.narrow ? 'narrow' : ''}">
         ${this._renderHeader(editing)}
+        <p3d-roombar
+          .plan=${this._plan}
+          .floors=${this._view === '3d' && this._allFloors3d && this._plan.floors.length > 1 ? this._plan.floors : this._floor ? [this._floor] : []}
+          .hass=${this.hass}
+          .active=${this._focusRoom}
+          .revision=${this._revision}
+          @focus-room=${this._onFocusRoom}
+        ></p3d-roombar>
         <div class="body">
           ${editing ? this._renderLeft() : nothing}
           <main class="view-${this._view}">${this._renderMain(theme)}</main>
@@ -662,18 +688,18 @@ export class Plan3DPanel extends LitElement {
     return html`
       <header>
         ${this.narrow
-          ? html`<button class="btn ghost icon-btn" title="Menü" @click=${() => this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true }))}>
-              ${icon('menu')}
+          ? html`<button class="tb" title="Menü" @click=${() => this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true }))}>
+              ${icon('menu', 18)}
             </button>`
           : nothing}
-        <div class="brand"><span class="logo">${icon('cube', 18)}</span><span>3DPlan</span></div>
+        <div class="brand"><span class="mark">${icon('cube', 18)}</span><b class="lbl">3DPlan</b></div>
         <div class="plan-pick">
-          <select .value=${this._plan.id} @change=${(e) => this._loadPlan(e.target.value)}>
+          <select class="tname" title="Grundriss wählen" .value=${this._plan.id} @change=${(e) => this._loadPlan(e.target.value)}>
             ${this._plans.map((p) => html`<option value=${p.id} ?selected=${p.id === this._plan.id}>${p.name}</option>`)}
           </select>
           ${this._canEdit
             ? html`<div class="menu-wrap">
-                <button class="btn icon-btn" title="Grundriss-Menü" @click=${() => (this._menu = !this._menu)}>${icon('dots')}</button>
+                <button class="tb ${this._menu ? 'on' : ''}" title="Grundriss-Menü" @click=${() => (this._menu = !this._menu)}>${icon('dots', 18)}</button>
                 ${this._menu
                   ? html`<div class="menu" @mouseleave=${() => (this._menu = false)}>
                       <button @click=${this._newPlanDialog}>${icon('plus')} Neuer Grundriss</button>
@@ -688,43 +714,62 @@ export class Plan3DPanel extends LitElement {
               </div>`
             : nothing}
         </div>
-        <div class="seg">
+        <span class="hsep"></span>
+        <div class="segctl">
           ${views.map(
-            ([id, label, ic]) => html`<button class="btn ${this._view === id ? 'on' : ''}" @click=${() => this._setView(id)}>${icon(ic, 15)}<span class="lbl">${label}</span></button>`,
+            ([id, label, ic]) => html`<button class="seg ${this._view === id ? 'on' : ''}" title=${label} @click=${() => this._setView(id)}>${icon(ic, 15)}<span class="lbl">${label}</span></button>`,
           )}
         </div>
-        <div class="floors">
+        <span class="hsep"></span>
+        <div class="segctl floors">
           ${this._view === '3d' && this._plan.floors.length > 1
-            ? html`<button class="btn ${this._allFloors3d ? 'on' : ''}" @click=${() => (this._allFloors3d = !this._allFloors3d)}>${icon('layers', 15)}<span class="lbl">Alle</span></button>`
+            ? html`<button class="seg ${this._allFloors3d ? 'on' : ''}" title="Alle Etagen" @click=${() => (this._allFloors3d = !this._allFloors3d)}>${icon('layers', 15)}<span class="lbl">Alle</span></button>`
             : nothing}
           ${this._plan.floors.map(
-            (f) => html`<button class="btn ${f.id === this._floor?.id && !(this._view === '3d' && this._allFloors3d && this._plan.floors.length > 1) ? 'on' : ''}"
+            (f) => html`<button class="seg ${f.id === this._floor?.id && !(this._view === '3d' && this._allFloors3d && this._plan.floors.length > 1) ? 'on' : ''}"
               @click=${() => {
                 this._floorId = f.id;
                 this._selection = null;
                 this._allFloors3d = false;
+                this._focusRoom = null;
               }}>${f.name}</button>`,
           )}
-          ${editing ? html`<button class="btn icon-btn" title="Etage hinzufügen" @click=${this._addFloor}>${icon('plus')}</button>` : nothing}
+          ${editing ? html`<button class="seg add" title="Etage hinzufügen" @click=${this._addFloor}>${icon('plus', 15)}</button>` : nothing}
         </div>
         <div class="spacer"></div>
         ${editing
-          ? html`<button class="btn icon-btn" title="Rückgängig (Strg+Z)" ?disabled=${this._history.length < 2} @click=${this._undo}>${icon('undo')}</button>
-              <button class="btn icon-btn" title="Wiederholen (Strg+Y)" ?disabled=${!this._future.length} @click=${this._redo}>${icon('redo')}</button>`
+          ? html`<button class="tb" title="Rückgängig (Strg+Z)" ?disabled=${this._history.length < 2} @click=${this._undo}>${icon('undo', 18)}</button>
+              <button class="tb" title="Wiederholen (Strg+Y)" ?disabled=${!this._future.length} @click=${this._redo}>${icon('redo', 18)}</button>
+              <span class="hsep"></span>`
           : nothing}
         <button
-          class="btn icon-btn"
-          title=${theme === 'neon' ? 'Heller Look' : 'Neon-Look'}
+          class="tb"
+          title=${theme === 'neon' ? 'Heller Look' : 'Dunkler Look'}
           @click=${() => {
             this._plan.settings.theme = theme === 'neon' ? 'day' : 'neon';
             this._changed();
           }}
         >
-          ${icon(theme === 'neon' ? 'sun' : 'moon')}
+          ${icon(theme === 'neon' ? 'sun' : 'moon', 18)}
         </button>
-        <span class="save ${save[1]}" title=${save[0]}>${this._saveState === 'saved' ? icon('check', 14) : nothing}<span class="lbl">${save[0]}</span></span>
+        <span class="save ${save[1]}" title=${save[0]}>${this._saveState === 'saved' ? icon('check', 13) : nothing}<span class="lbl">${save[0]}</span></span>
       </header>
     `;
+  }
+
+  async _onFocusRoom(e) {
+    const room = e.detail.room;
+    this._focusRoom = room?.id || null;
+    if (room) {
+      const floor = this._plan.floors.find((f) => f.rooms.some((r) => r.id === room.id));
+      const all = this._view === '3d' && this._allFloors3d;
+      if (floor && floor.id !== this._floor?.id && !all) {
+        this._floorId = floor.id;
+        this._selection = null;
+      }
+    }
+    await this.updateComplete;
+    for (const el of this.renderRoot.querySelectorAll('p3d-plan2d, p3d-view3d')) el.focusRoom?.(room);
   }
 
   _renderMain(theme) {
@@ -793,15 +838,17 @@ export class Plan3DPanel extends LitElement {
         const n = CATALOG.filter((c) => c.cats.includes(cat.id)).length;
         const isOpen = cat.id === open;
         return html`<button class="cat ${isOpen ? 'open' : ''}" @click=${() => (this._libCat = isOpen ? '' : cat.id)}>
-            <span class="chev">${isOpen ? '▾' : '▸'}</span>${cat.label}<span class="count">${n}</span>
+            <span class="chev">${icon('right', 13)}</span>${cat.label}<span class="count">${n}</span>
           </button>
           ${isOpen ? html`<div class="lib">${items.map(tile)}</div>` : nothing}`;
       });
     }
     return html`<section class="library">
       <h4>Bibliothek</h4>
-      <input class="libsearch" type="search" placeholder="Suchen … (z. B. Pflanze)" .value=${this._libQuery || ''}
-        @input=${(e) => (this._libQuery = e.target.value)} />
+      <div class="searchbox">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input class="libsearch" type="search" placeholder="Objekte suchen …" .value=${this._libQuery || ''} @input=${(e) => (this._libQuery = e.target.value)} />
+      </div>
       ${body}
     </section>`;
   }
@@ -1180,105 +1227,216 @@ export class Plan3DPanel extends LitElement {
       header {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        border-bottom: 1px solid var(--p3d-border);
-        background: var(--p3d-bg-deep);
-        flex-wrap: wrap;
-        min-height: 48px;
+        gap: 6px;
+        padding: 0 12px;
+        height: 52px;
+        flex: none;
+        background: var(--p3d-head);
+        color: var(--p3d-head-ink);
+        border-bottom: 1px solid var(--p3d-head-line);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      header::-webkit-scrollbar {
+        display: none;
       }
       .brand {
         display: flex;
         align-items: center;
-        gap: 7px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        margin-right: 6px;
+        gap: 10px;
+        margin-right: 4px;
+        flex: none;
       }
-      .logo {
-        color: var(--p3d-accent);
-        display: flex;
-        filter: drop-shadow(0 0 6px rgba(122, 162, 247, 0.6));
+      .brand b {
+        color: var(--p3d-head-on);
+        font-size: 15px;
+        letter-spacing: -0.01em;
+      }
+      .mark {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        background: linear-gradient(135deg, #2ec4b0, #2f6fe0);
+        box-shadow: 0 4px 14px rgba(46, 196, 176, 0.25);
       }
       .plan-pick {
         display: flex;
-        gap: 6px;
+        gap: 2px;
         align-items: center;
+        flex: none;
       }
-      .plan-pick select {
-        width: 170px;
+      select.tname {
+        width: auto;
+        min-width: 120px;
+        max-width: 220px;
+        height: 34px;
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--p3d-head-on);
+        font-weight: 650;
+        font-size: 14.5px;
+        letter-spacing: -0.01em;
+        padding: 0 8px;
+        cursor: pointer;
+      }
+      select.tname:hover {
+        border-color: var(--p3d-head-line);
+      }
+      select.tname:focus {
+        border-color: var(--p3d-accent);
+        box-shadow: none;
+      }
+      select option {
+        background: var(--p3d-panel);
+        color: var(--p3d-text);
+      }
+      .tb {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 8px;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--p3d-head-ink);
+        flex: none;
+        transition: background 0.12s, color 0.12s;
+      }
+      .tb:hover {
+        background: var(--p3d-head-line);
+        color: var(--p3d-head-on);
+      }
+      .tb.on {
+        background: var(--p3d-accent);
+        color: var(--p3d-accent-ink);
+      }
+      .tb[disabled] {
+        opacity: 0.35;
+        pointer-events: none;
+      }
+      .hsep {
+        width: 1px;
+        height: 22px;
+        background: var(--p3d-head-line);
+        margin: 0 4px;
+        flex: none;
+      }
+      .segctl {
+        display: inline-flex;
+        background: var(--p3d-head-line);
+        border-radius: 10px;
+        padding: 3px;
+        gap: 2px;
+        flex: none;
+      }
+      .seg {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 11px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--p3d-head-ink);
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: background 0.12s, color 0.12s;
+      }
+      .seg:hover {
+        color: var(--p3d-head-on);
+        background: rgba(255, 255, 255, 0.05);
+      }
+      .seg.on {
+        background: var(--p3d-accent);
+        color: var(--p3d-accent-ink);
+        box-shadow: 0 2px 8px rgba(46, 196, 176, 0.25);
+      }
+      .seg.add {
+        padding: 0 8px;
       }
       .menu-wrap {
         position: relative;
       }
       .menu {
-        position: absolute;
-        top: 32px;
-        left: 0;
+        position: fixed;
+        top: 50px;
         z-index: 30;
-        min-width: 210px;
+        min-width: 230px;
         background: var(--p3d-panel);
+        color: var(--p3d-text);
         border: 1px solid var(--p3d-border);
-        border-radius: var(--p3d-radius);
-        padding: 4px;
-        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+        border-radius: 12px;
+        padding: 5px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
       }
       .menu button {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 9px;
         width: 100%;
         border: none;
         background: none;
-        padding: 7px 9px;
-        border-radius: 5px;
+        padding: 8px 10px;
+        border-radius: 8px;
         text-align: left;
+        font-weight: 550;
       }
       .menu button:hover {
-        background: var(--p3d-hover);
+        background: var(--p3d-panel-2);
+      }
+      .menu button.danger {
+        color: var(--p3d-danger);
       }
       .menu button.danger:hover {
-        color: var(--p3d-danger);
+        background: var(--p3d-danger-bg);
       }
       .menu .sep {
         margin: 4px 0;
       }
-      .seg,
-      .floors {
-        display: flex;
-        gap: 4px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .seg {
-        padding-left: 8px;
-        border-left: 1px solid var(--p3d-border);
-      }
-      .floors {
-        padding-left: 8px;
-        border-left: 1px solid var(--p3d-border);
-      }
       .spacer {
         flex: 1;
+        min-width: 8px;
       }
       .save {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        font-size: 11px;
-        padding: 0 4px;
+        font-size: 12px;
+        font-weight: 650;
+        padding: 3px 11px;
+        border-radius: 99px;
+        margin-left: 4px;
+        flex: none;
+        white-space: nowrap;
       }
       .save.ok {
         color: var(--p3d-ok);
+        background: var(--p3d-ok-bg);
       }
       .save.warn {
         color: var(--p3d-warn);
+        background: var(--p3d-warn-bg);
       }
       .save.err {
         color: var(--p3d-danger);
+        background: var(--p3d-danger-bg);
       }
       .save.muted {
         color: var(--p3d-muted);
+        background: var(--p3d-head-line);
+      }
+      p3d-roombar {
+        flex: none;
+        background: var(--p3d-panel);
+        border-bottom: 1px solid var(--p3d-border);
       }
       .body {
         flex: 1;
@@ -1287,23 +1445,23 @@ export class Plan3DPanel extends LitElement {
         position: relative;
       }
       aside {
-        width: 272px;
+        width: 280px;
         flex: none;
         overflow: auto;
         background: var(--p3d-panel);
         border-right: 1px solid var(--p3d-border);
-        padding: 4px 0 20px;
+        padding: 2px 0 24px;
       }
       aside.right {
-        width: 290px;
+        width: 300px;
         border-right: none;
         border-left: 1px solid var(--p3d-border);
       }
       section {
-        padding: 10px 12px;
+        padding: 14px 14px;
         display: flex;
         flex-direction: column;
-        gap: 9px;
+        gap: 10px;
         border-bottom: 1px solid var(--p3d-border);
       }
       section:last-child {
@@ -1312,9 +1470,10 @@ export class Plan3DPanel extends LitElement {
       h4 {
         margin: 0;
         font-size: 11px;
+        font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: var(--p3d-accent);
+        letter-spacing: 0.09em;
+        color: var(--p3d-muted);
         display: flex;
         justify-content: space-between;
         align-items: baseline;
@@ -1323,10 +1482,12 @@ export class Plan3DPanel extends LitElement {
       h4 .muted {
         text-transform: none;
         letter-spacing: 0;
-        font-size: 10.5px;
+        font-size: 11.5px;
+        font-weight: 500;
+        opacity: 0.8;
       }
       .small {
-        font-size: 10.5px;
+        font-size: 12px;
         line-height: 1.5;
       }
       label.field i {
@@ -1335,10 +1496,10 @@ export class Plan3DPanel extends LitElement {
       }
       .check {
         display: flex;
-        gap: 8px;
+        gap: 9px;
         align-items: center;
-        color: var(--p3d-muted);
-        font-size: 11.5px;
+        color: var(--p3d-text);
+        font-size: 13px;
       }
       .tools {
         display: flex;
@@ -1348,86 +1509,94 @@ export class Plan3DPanel extends LitElement {
       .tool {
         display: flex;
         align-items: center;
-        gap: 9px;
-        border: 1px solid transparent;
+        gap: 10px;
+        border: 0;
         background: none;
         border-radius: var(--p3d-radius);
-        padding: 6px 8px;
+        padding: 8px 10px;
         text-align: left;
+        font-weight: 550;
+        transition: background 0.12s, color 0.12s;
       }
       .tool span {
         flex: 1;
       }
       .tool kbd {
-        font: inherit;
-        font-size: 10px;
-        color: var(--p3d-dim);
+        font: 600 10.5px var(--p3d-mono);
+        color: var(--p3d-muted);
+        background: var(--p3d-panel-2);
         border: 1px solid var(--p3d-border);
-        border-radius: 4px;
-        padding: 0 5px;
+        border-radius: 5px;
+        padding: 1px 6px;
       }
       .tool:hover {
-        background: var(--p3d-hover);
+        background: var(--p3d-panel-2);
       }
       .tool.on {
         background: var(--p3d-accent-soft);
-        border-color: var(--p3d-accent);
         color: var(--p3d-accent);
+        box-shadow: inset 3px 0 0 var(--p3d-accent);
+      }
+      .tool.on kbd {
+        color: var(--p3d-accent);
+        border-color: transparent;
+        background: transparent;
+      }
+      .searchbox {
+        position: relative;
+      }
+      .searchbox svg {
+        position: absolute;
+        left: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--p3d-muted);
+        pointer-events: none;
       }
       .libsearch {
-        width: 100%;
-        box-sizing: border-box;
-        background: var(--p3d-panel-2);
-        border: 1px solid var(--p3d-border);
-        border-radius: var(--p3d-radius);
-        color: var(--p3d-text);
-        font: inherit;
-        font-size: 11.5px;
-        padding: 6px 8px;
-        outline: none;
-      }
-      .libsearch:focus {
-        border-color: var(--p3d-accent);
+        padding-left: 34px !important;
       }
       .cat {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
         width: 100%;
         border: none;
         background: none;
         color: var(--p3d-muted);
-        font: inherit;
-        font-size: 11.5px;
-        padding: 5px 4px;
-        border-radius: 5px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        padding: 8px 4px 6px;
+        border-radius: 6px;
         text-align: left;
         cursor: pointer;
       }
       .cat:hover {
-        background: var(--p3d-hover);
         color: var(--p3d-text);
       }
       .cat.open {
-        color: var(--p3d-accent);
+        color: var(--p3d-text);
       }
       .cat .chev {
-        width: 10px;
-        font-size: 10px;
+        display: inline-flex;
+        transition: transform 0.15s;
+      }
+      .cat.open .chev {
+        transform: rotate(90deg);
       }
       .cat .count {
         margin-left: auto;
-        font-size: 10px;
-        color: var(--p3d-dim);
-        border: 1px solid var(--p3d-border);
-        border-radius: 8px;
-        padding: 0 6px;
+        font-size: 11px;
+        letter-spacing: 0;
+        opacity: 0.65;
       }
       .lib {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 5px;
-        margin: 2px 0 6px;
+        gap: 6px;
+        margin: 2px 0 8px;
       }
       .libitem {
         display: flex;
@@ -1435,10 +1604,11 @@ export class Plan3DPanel extends LitElement {
         align-items: center;
         gap: 2px;
         border: 1px solid var(--p3d-border);
-        background: var(--p3d-panel-2);
-        border-radius: 7px;
-        padding: 4px 3px 5px;
-        font-size: 10px;
+        background: var(--p3d-panel);
+        border-radius: 10px;
+        padding: 5px 4px 6px;
+        font-size: 11px;
+        font-weight: 550;
         line-height: 1.2;
         text-align: center;
         overflow: hidden;
@@ -1450,8 +1620,8 @@ export class Plan3DPanel extends LitElement {
         aspect-ratio: 1;
         display: grid;
         place-items: center;
-        border-radius: 5px;
-        background: radial-gradient(circle at 50% 60%, rgba(122, 162, 247, 0.1), transparent 70%);
+        border-radius: 7px;
+        background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--p3d-accent) 12%, transparent), transparent 70%);
       }
       .libitem .thumb img {
         width: 100%;
@@ -1477,17 +1647,19 @@ export class Plan3DPanel extends LitElement {
       }
       .libitem:hover {
         border-color: var(--p3d-accent);
+        background: var(--p3d-accent-soft);
         transform: translateY(-1px);
       }
       .libitem.on {
         background: var(--p3d-accent-soft);
         border-color: var(--p3d-accent);
         color: var(--p3d-accent);
+        box-shadow: 0 0 0 1px var(--p3d-accent);
       }
       .sw {
         width: 9px;
         height: 9px;
-        border-radius: 2px;
+        border-radius: 3px;
         flex: none;
       }
       .tree {
@@ -1502,9 +1674,9 @@ export class Plan3DPanel extends LitElement {
         border: none;
         background: none;
         text-align: left;
-        padding: 4px 6px;
-        border-radius: 5px;
-        font-size: 11.5px;
+        padding: 6px 8px;
+        border-radius: 7px;
+        font-size: 12.5px;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
@@ -1600,7 +1772,7 @@ export class Plan3DPanel extends LitElement {
       .backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(8, 9, 14, 0.6);
+        background: rgba(8, 16, 26, 0.55);
         display: grid;
         place-items: center;
         z-index: 100;
@@ -1610,16 +1782,17 @@ export class Plan3DPanel extends LitElement {
         width: min(420px, calc(100vw - 32px));
         background: var(--p3d-panel);
         border: 1px solid var(--p3d-border);
-        border-radius: 10px;
-        padding: 18px;
+        border-radius: 14px;
+        padding: 22px;
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        gap: 14px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
       }
       .dialog h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: 16px;
+        letter-spacing: -0.01em;
       }
       .dialog p {
         margin: 0;
