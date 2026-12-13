@@ -1,0 +1,43 @@
+# 3DPlan – Hinweise für Claude
+
+Eigener 3D-Grundriss für Home Assistant (Integration + Panel + Dashboard-Karte), gebaut nach Vorbild von NeonPlan 3D. Look wie die anderen Projekte des Nutzers (Bridge/Note): dunkel, ruhig, Palette `#7aa2f7` & Co., Schrift JetBrains Mono. Kommunikation, UI-Texte und Commit-Nachrichten auf Deutsch.
+
+## Aufbau
+
+```
+custom_components/plan3d/   HA-Integration (Domain plan3d, Anzeigename 3DPlan)
+  __init__.py               Setup: Store laden, statische Pfade, Websocket, Panel, extra JS-Modul
+  websocket.py              plan3d/list|get|save|delete|subscribe|upload (save/delete/upload nur Admin)
+  store.py                  Pläne in .storage/plan3d.plans, Dispatcher-Signal bei Änderungen
+  frontend/plan3d.js(.gz)   GEBAUTES Bundle – nie von Hand ändern, immer `npm run build`
+frontend/src/               Quellcode des Frontends (Lit + three.js, esbuild)
+  model.js                  Datenmodell, Katalog, Geometrie (Wände aus Raumkanten, Öffnungen in Wänden)
+  ha.js                     Zustände/Farben lesen, schalten, API-Wrapper
+  plan2d.js                 <p3d-plan2d>: SVG-Editor und Live-2D (mode=edit|live)
+  scene3d.js                three.js-Szene (Räume, Wände mit Ausschnitten, Möbel, Lampen, Fenster/Türen, Personen)
+  view3d.js                 <p3d-view3d>: Lit-Hülle um Scene3D
+  panel.js                  <plan3d-panel>: Panel mit Editor/Split/3D/Live, Undo, Autosave
+  card.js                   <plan3d-card> + <plan3d-card-editor>
+  entity-picker.js, icons.js, theme.js
+frontend/dev/               Testseite mit simuliertem hass (fakehass.js) + Beispielwohnung
+tests/                      pytest gegen echtes Test-HA (pytest-homeassistant-custom-component)
+```
+
+## Datenmodell (Kurzform)
+
+Plan → `floors[]` → `rooms[]` (Polygon `points` in Metern, `area_id`, `presence`) und `items[]` (`kind` furniture|light|window|door|sensor, `type` aus `CATALOG`, `x,y` Mitte, `w,d,h`, `z` = Höhe über Boden, `rot` in Grad, `entity`). 2D: x rechts, y unten; 3D: y(2D) → z, Höhe → y. Die Front von Möbeln zeigt bei rot=0 nach +y (unten). Wände werden nicht gespeichert, sondern aus den Raumkanten abgeleitet (`deriveWalls`, kollineare Kanten werden verschmolzen). Fenster/Türen in Wandnähe schneiden die Wand aus (`openingsOnWall`).
+
+## Arbeitsweise
+
+- Nach Änderungen am Frontend: `cd frontend && npm run build`, Bundle und `.gz` mit committen (HACS baut nichts). CI prüft, dass das Bundle zum Quellcode passt.
+- Version an drei Stellen: `manifest.json`, `const.py` (`VERSION`), `frontend/package.json`.
+- Tests: `pytest -q` (Backend). Frontend über `frontend/dev/index.html` im Headless-Chrome prüfen (WebGL braucht `--use-angle=swiftshader --enable-unsafe-swiftshader`).
+- Cache-Busting: Das Modul wird mit `?v=<sha1 der Datei>` eingebunden, Updates kommen also ohne Browser-Cache-Probleme an.
+
+## Stolpersteine (gelernt)
+
+- `ha-card` außerhalb von HA ist ein unbekanntes Element und damit `display:inline` → in der Karte explizit `display:block` setzen, sonst Höhe 0.
+- Pointer-Capture im 2D-Editor auf dem `<svg>` setzen, nicht auf dem Host. Sonst kommen die Move-Events nicht mehr an. Deshalb wird das Trefferziel schon bei `pointerdown` gemerkt (`_downHit`).
+- Statische HTTP-Pfade lassen sich in HA nicht abmelden → nur einmal pro HA-Start registrieren (`hass.data[DOMAIN]["http_registered"]`), sonst scheitert ein Reload der Integration.
+- `mergeGeometries` braucht identische Attribute → in `scene3d.js` vor dem Mergen alles außer position/normal/uv entfernen und nicht-indizieren.
+- Licht in 3D nicht zu hell: Raum-Emissive und PointLight-Intensität sind bewusst niedrig, der Bloom macht den Rest.

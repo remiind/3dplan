@@ -1,0 +1,387 @@
+// Datenmodell von 3DPlan. Alle Längen in Metern, Winkel in Grad.
+// 2D: x nach rechts, y nach unten. 3D: x -> x, y(2D) -> z, Höhe -> y.
+
+export const PALETTE = [
+  { name: 'Blau', value: '#7aa2f7' },
+  { name: 'Türkis', value: '#73daca' },
+  { name: 'Grün', value: '#9ece6a' },
+  { name: 'Gelb', value: '#e0af68' },
+  { name: 'Orange', value: '#ff9e64' },
+  { name: 'Rot', value: '#f7768e' },
+  { name: 'Violett', value: '#bb9af7' },
+  { name: 'Cyan', value: '#7dcfff' },
+  { name: 'Rosa', value: '#f48fc7' },
+  { name: 'Braun', value: '#c49a6c' },
+  { name: 'Grau', value: '#8a90a2' },
+  { name: 'Hell', value: '#d8dce8' },
+];
+
+export const DEFAULT_ACCENT = '#7aa2f7';
+
+let _counter = 0;
+export function uid(prefix = 'id') {
+  _counter = (_counter + 1) % 1e6;
+  const rnd = Math.random().toString(36).slice(2, 7);
+  return `${prefix}_${Date.now().toString(36)}${rnd}${_counter.toString(36)}`;
+}
+
+export const clone = (v) => JSON.parse(JSON.stringify(v));
+
+// ---------------------------------------------------------------------------
+// Katalog: alles, was man in einen Raum stellen kann
+// ---------------------------------------------------------------------------
+
+export const CATEGORIES = [
+  { id: 'furniture', label: 'Möbel' },
+  { id: 'light', label: 'Lampen' },
+  { id: 'opening', label: 'Fenster & Türen' },
+  { id: 'sensor', label: 'Sensoren & Geräte' },
+];
+
+// kind: furniture | light | window | door | sensor
+export const CATALOG = [
+  // Möbel
+  { type: 'sofa', kind: 'furniture', cat: 'furniture', label: 'Sofa', w: 2.2, d: 0.95, h: 0.85, color: '#5b6577' },
+  { type: 'armchair', kind: 'furniture', cat: 'furniture', label: 'Sessel', w: 0.9, d: 0.9, h: 0.85, color: '#5b6577' },
+  { type: 'bed', kind: 'furniture', cat: 'furniture', label: 'Doppelbett', w: 1.8, d: 2.1, h: 0.9, color: '#8a90a2' },
+  { type: 'bed_single', kind: 'furniture', cat: 'furniture', label: 'Einzelbett', w: 1.0, d: 2.1, h: 0.9, color: '#8a90a2' },
+  { type: 'table', kind: 'furniture', cat: 'furniture', label: 'Esstisch', w: 1.6, d: 0.9, h: 0.75, color: '#c49a6c' },
+  { type: 'coffee_table', kind: 'furniture', cat: 'furniture', label: 'Couchtisch', w: 1.1, d: 0.6, h: 0.42, color: '#c49a6c' },
+  { type: 'chair', kind: 'furniture', cat: 'furniture', label: 'Stuhl', w: 0.45, d: 0.5, h: 0.9, color: '#c49a6c' },
+  { type: 'desk', kind: 'furniture', cat: 'furniture', label: 'Schreibtisch', w: 1.4, d: 0.7, h: 0.75, color: '#d8dce8' },
+  { type: 'wardrobe', kind: 'furniture', cat: 'furniture', label: 'Schrank', w: 2.0, d: 0.6, h: 2.2, color: '#d8dce8' },
+  { type: 'shelf', kind: 'furniture', cat: 'furniture', label: 'Regal', w: 0.8, d: 0.35, h: 1.8, color: '#c49a6c' },
+  { type: 'sideboard', kind: 'furniture', cat: 'furniture', label: 'Lowboard', w: 1.8, d: 0.4, h: 0.5, color: '#5b6577' },
+  { type: 'tv', kind: 'furniture', cat: 'furniture', label: 'Fernseher', w: 1.45, d: 0.06, h: 0.84, z: 0.55, color: '#1a1b26', screen: true },
+  { type: 'kitchen', kind: 'furniture', cat: 'furniture', label: 'Küchenzeile', w: 2.4, d: 0.6, h: 0.9, color: '#d8dce8' },
+  { type: 'fridge', kind: 'furniture', cat: 'furniture', label: 'Kühlschrank', w: 0.6, d: 0.65, h: 1.85, color: '#d8dce8' },
+  { type: 'bathtub', kind: 'furniture', cat: 'furniture', label: 'Badewanne', w: 1.7, d: 0.75, h: 0.58, color: '#ffffff' },
+  { type: 'shower', kind: 'furniture', cat: 'furniture', label: 'Dusche', w: 0.9, d: 0.9, h: 2.0, color: '#7dcfff' },
+  { type: 'toilet', kind: 'furniture', cat: 'furniture', label: 'WC', w: 0.38, d: 0.6, h: 0.8, color: '#ffffff' },
+  { type: 'sink', kind: 'furniture', cat: 'furniture', label: 'Waschbecken', w: 0.6, d: 0.45, h: 0.85, color: '#ffffff' },
+  { type: 'plant', kind: 'furniture', cat: 'furniture', label: 'Pflanze', w: 0.45, d: 0.45, h: 1.2, color: '#9ece6a' },
+  { type: 'rug', kind: 'furniture', cat: 'furniture', label: 'Teppich', w: 2.0, d: 1.4, h: 0.01, color: '#bb9af7' },
+  { type: 'box', kind: 'furniture', cat: 'furniture', label: 'Quader', w: 0.6, d: 0.6, h: 0.6, color: '#8a90a2' },
+
+  // Lampen (z = Höhe Unterkante über Boden; null -> wird an Decke gehängt)
+  { type: 'ceiling', kind: 'light', cat: 'light', label: 'Deckenleuchte', w: 0.45, d: 0.45, h: 0.08, z: null, color: '#d8dce8' },
+  { type: 'pendant', kind: 'light', cat: 'light', label: 'Pendelleuchte', w: 0.35, d: 0.35, h: 0.25, z: 1.6, color: '#d8dce8' },
+  { type: 'spot', kind: 'light', cat: 'light', label: 'Spot', w: 0.1, d: 0.1, h: 0.05, z: null, color: '#d8dce8' },
+  { type: 'floor_lamp', kind: 'light', cat: 'light', label: 'Stehlampe', w: 0.35, d: 0.35, h: 1.6, z: 0, color: '#d8dce8' },
+  { type: 'table_lamp', kind: 'light', cat: 'light', label: 'Tischlampe', w: 0.25, d: 0.25, h: 0.45, z: 0.75, color: '#d8dce8' },
+  { type: 'strip', kind: 'light', cat: 'light', label: 'LED-Strip', w: 2.0, d: 0.03, h: 0.02, z: 0.05, color: '#d8dce8' },
+  { type: 'bulb', kind: 'light', cat: 'light', label: 'Hue Bloom / Akzent', w: 0.15, d: 0.15, h: 0.15, z: 0, color: '#d8dce8' },
+
+  // Öffnungen (z = Brüstungshöhe)
+  { type: 'window', kind: 'window', cat: 'opening', label: 'Fenster', w: 1.2, d: 0.12, h: 1.3, z: 0.9, color: '#7dcfff' },
+  { type: 'window_tall', kind: 'window', cat: 'opening', label: 'Balkontür', w: 0.9, d: 0.12, h: 2.1, z: 0, color: '#7dcfff' },
+  { type: 'door', kind: 'door', cat: 'opening', label: 'Tür', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#c49a6c' },
+
+  // Sensoren & Geräte
+  { type: 'presence', kind: 'sensor', cat: 'sensor', label: 'Präsenzsensor', w: 0.12, d: 0.12, h: 0.08, z: 2.0, color: '#73daca', show: 'person' },
+  { type: 'motion', kind: 'sensor', cat: 'sensor', label: 'Bewegungsmelder', w: 0.08, d: 0.08, h: 0.08, z: 2.0, color: '#73daca', show: 'person' },
+  { type: 'climate', kind: 'sensor', cat: 'sensor', label: 'Temperatur', w: 0.08, d: 0.08, h: 0.08, z: 1.5, color: '#ff9e64', show: 'value' },
+  { type: 'device', kind: 'sensor', cat: 'sensor', label: 'Gerät / Schalter', w: 0.15, d: 0.15, h: 0.15, z: 0.3, color: '#bb9af7', show: 'dot' },
+];
+
+export const catalogEntry = (type) => CATALOG.find((c) => c.type === type) || CATALOG.find((c) => c.type === 'box');
+
+// Welche Entitäten passen zu welcher Objektart (für die Auswahl im Editor)
+export const ENTITY_DOMAINS = {
+  furniture: ['media_player', 'remote', 'switch', 'light', 'climate', 'fan', 'vacuum', 'cover', 'sensor', 'binary_sensor'],
+  light: ['light', 'switch', 'input_boolean'],
+  window: ['binary_sensor', 'cover', 'input_boolean'],
+  door: ['binary_sensor', 'lock', 'cover', 'input_boolean'],
+  sensor: ['binary_sensor', 'sensor', 'switch', 'climate', 'fan', 'input_boolean', 'device_tracker', 'person'],
+  room: ['binary_sensor', 'input_boolean'],
+};
+
+// ---------------------------------------------------------------------------
+// Fabriken
+// ---------------------------------------------------------------------------
+
+export function newFloor(name = 'Erdgeschoss', elevation = 0) {
+  return {
+    id: uid('floor'),
+    name,
+    elevation,
+    wall_height: 2.5,
+    wall_thickness: 0.12,
+    rooms: [],
+    items: [],
+    background: null,
+  };
+}
+
+export function newPlan(name = 'Wohnung') {
+  return {
+    id: uid('plan'),
+    name,
+    schema: 1,
+    floors: [newFloor()],
+    settings: { grid: 0.1, theme: 'neon' },
+  };
+}
+
+export function newRoom(points, name = 'Raum', color = null) {
+  return {
+    id: uid('room'),
+    name,
+    points,
+    color: color || PALETTE[Math.floor(Math.random() * 8)].value,
+    area_id: null,
+    presence: null,
+  };
+}
+
+export function newItem(type, x, y, floor) {
+  const c = catalogEntry(type);
+  let z = c.z ?? 0;
+  if (c.z === null) z = Math.max(0, (floor?.wall_height ?? 2.5) - c.h - 0.01);
+  const item = {
+    id: uid('item'),
+    kind: c.kind,
+    type: c.type,
+    name: c.label,
+    x,
+    y,
+    w: c.w,
+    d: c.d,
+    h: c.h,
+    z,
+    rot: 0,
+    color: c.color,
+    entity: null,
+  };
+  if (c.kind === 'window') Object.assign(item, { open_style: 'tilt', hinge: 'left', invert: false });
+  if (c.kind === 'door') Object.assign(item, { hinge: 'left', invert: false });
+  if (c.kind === 'light') item.glow = '#ffd9a0';
+  if (c.kind === 'sensor') item.show = c.show || 'dot';
+  return item;
+}
+
+// Stellt sicher, dass ältere oder unvollständige Pläne alle Felder haben
+export function normalizePlan(plan) {
+  const p = plan || newPlan();
+  p.schema = 1;
+  p.settings = { grid: 0.1, theme: 'neon', ...(p.settings || {}) };
+  if (!Array.isArray(p.floors) || !p.floors.length) p.floors = [newFloor()];
+  for (const f of p.floors) {
+    f.id ||= uid('floor');
+    f.name ??= 'Etage';
+    f.elevation = num(f.elevation, 0);
+    f.wall_height = num(f.wall_height, 2.5);
+    f.wall_thickness = num(f.wall_thickness, 0.12);
+    f.rooms = Array.isArray(f.rooms) ? f.rooms.filter((r) => Array.isArray(r.points) && r.points.length >= 3) : [];
+    f.items = Array.isArray(f.items) ? f.items : [];
+    for (const r of f.rooms) {
+      r.id ||= uid('room');
+      r.name ??= 'Raum';
+      r.color ||= DEFAULT_ACCENT;
+    }
+    for (const it of f.items) {
+      const c = catalogEntry(it.type);
+      it.id ||= uid('item');
+      it.kind ||= c.kind;
+      for (const k of ['x', 'y', 'w', 'd', 'h', 'z', 'rot']) it[k] = num(it[k], k === 'z' ? c.z ?? 0 : c[k] ?? 0);
+      it.color ||= c.color;
+    }
+  }
+  return p;
+}
+
+const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+// ---------------------------------------------------------------------------
+// Geometrie
+// ---------------------------------------------------------------------------
+
+export function polygonArea(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[(i + 1) % pts.length];
+    a += x1 * y2 - x2 * y1;
+  }
+  return a / 2;
+}
+
+export function centroid(pts) {
+  const a = polygonArea(pts);
+  if (Math.abs(a) < 1e-9) {
+    const s = pts.reduce((acc, p) => [acc[0] + p[0], acc[1] + p[1]], [0, 0]);
+    return [s[0] / pts.length, s[1] / pts.length];
+  }
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[(i + 1) % pts.length];
+    const f = x1 * y2 - x2 * y1;
+    cx += (x1 + x2) * f;
+    cy += (y1 + y2) * f;
+  }
+  return [cx / (6 * a), cy / (6 * a)];
+}
+
+export function pointInPolygon([x, y], pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function roomAt(floor, pt) {
+  // kleinster Raum gewinnt, falls Räume sich überlappen
+  let best = null;
+  let bestArea = Infinity;
+  for (const r of floor.rooms) {
+    if (pointInPolygon(pt, r.points)) {
+      const a = Math.abs(polygonArea(r.points));
+      if (a < bestArea) {
+        best = r;
+        bestArea = a;
+      }
+    }
+  }
+  return best;
+}
+
+export function projectToSegment(p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy || 1e-12;
+  let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const q = [a[0] + t * dx, a[1] + t * dy];
+  return { point: q, t, dist: Math.hypot(p[0] - q[0], p[1] - q[1]), angle: (Math.atan2(dy, dx) * 180) / Math.PI };
+}
+
+/**
+ * Leitet die Wände aus den Raumkanten ab. Kollineare, überlappende Kanten
+ * benachbarter Räume werden zu einer Wand zusammengeführt (kein Z-Fighting).
+ */
+export function deriveWalls(floor) {
+  const lines = new Map();
+  for (const room of floor.rooms) {
+    const pts = room.points;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      let dx = b[0] - a[0];
+      let dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 0.02) continue;
+      dx /= len;
+      dy /= len;
+      // kanonische Richtung (Winkel in [0, π))
+      if (dy < -1e-9 || (Math.abs(dy) < 1e-9 && dx < 0)) {
+        dx = -dx;
+        dy = -dy;
+      }
+      const offset = dx * a[1] - dy * a[0];
+      const key = `${Math.round(Math.atan2(dy, dx) * 1000)}|${Math.round(offset * 100)}`;
+      const t1 = a[0] * dx + a[1] * dy;
+      const t2 = b[0] * dx + b[1] * dy;
+      if (!lines.has(key)) lines.set(key, { dir: [dx, dy], offset, spans: [] });
+      lines.get(key).spans.push([Math.min(t1, t2), Math.max(t1, t2)]);
+    }
+  }
+  const walls = [];
+  for (const { dir, offset, spans } of lines.values()) {
+    spans.sort((s1, s2) => s1[0] - s2[0]);
+    const merged = [];
+    for (const s of spans) {
+      const last = merged[merged.length - 1];
+      if (last && s[0] <= last[1] + 0.01) last[1] = Math.max(last[1], s[1]);
+      else merged.push([...s]);
+    }
+    // Punkt auf der Linie: p = t*dir + offset*normal, normal = (-dy, dx)
+    const n = [-dir[1], dir[0]];
+    for (const [t1, t2] of merged) {
+      walls.push({
+        a: [t1 * dir[0] + offset * n[0], t1 * dir[1] + offset * n[1]],
+        b: [t2 * dir[0] + offset * n[0], t2 * dir[1] + offset * n[1]],
+        dir,
+      });
+    }
+  }
+  return walls;
+}
+
+/** Öffnungen (Fenster/Türen), die in einer Wand sitzen, als Intervalle entlang der Wand. */
+export function openingsOnWall(wall, items, thickness) {
+  const res = [];
+  const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+  const wallAngle = Math.atan2(wall.dir[1], wall.dir[0]);
+  for (const it of items) {
+    if (it.kind !== 'window' && it.kind !== 'door') continue;
+    const pr = projectToSegment([it.x, it.y], wall.a, wall.b);
+    if (pr.dist > Math.max(thickness, 0.08) + 0.02) continue;
+    const ang = (it.rot * Math.PI) / 180;
+    if (Math.abs(Math.sin(ang - wallAngle)) > 0.25) continue;
+    const t = pr.t * len;
+    const s = Math.max(0, t - it.w / 2);
+    const e = Math.min(len, t + it.w / 2);
+    if (e - s < 0.05) continue;
+    res.push({ s, e, z0: it.z, z1: it.z + it.h, item: it });
+  }
+  return res.sort((o1, o2) => o1.s - o2.s);
+}
+
+/** Nächste Wandkante zu einem Punkt (für das Einrasten von Fenstern und Türen). */
+export function nearestWall(floor, pt, maxDist = 0.4) {
+  let best = null;
+  for (const w of deriveWalls(floor)) {
+    const pr = projectToSegment(pt, w.a, w.b);
+    if (pr.dist <= maxDist && (!best || pr.dist < best.dist)) best = { ...pr, wall: w };
+  }
+  return best;
+}
+
+export function floorBounds(floor) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const add = (x, y) => {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  };
+  for (const r of floor.rooms) for (const [x, y] of r.points) add(x, y);
+  for (const it of floor.items) {
+    const rr = Math.hypot(it.w, it.d) / 2;
+    add(it.x - rr, it.y - rr);
+    add(it.x + rr, it.y + rr);
+  }
+  if (floor.background?.url && floor.background.width && floor.background.scale) {
+    const bg = floor.background;
+    add(bg.x || 0, bg.y || 0);
+    add((bg.x || 0) + bg.width / bg.scale, (bg.y || 0) + bg.height / bg.scale);
+  }
+  if (!Number.isFinite(minX)) return { minX: 0, minY: 0, maxX: 8, maxY: 6 };
+  return { minX, minY, maxX, maxY };
+}
+
+/** Eckpunkte eines gedrehten Objekts (für Auswahl und Darstellung). */
+export function itemCorners(it) {
+  const a = (it.rot * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const hw = it.w / 2;
+  const hd = it.d / 2;
+  return [
+    [-hw, -hd],
+    [hw, -hd],
+    [hw, hd],
+    [-hw, hd],
+  ].map(([x, y]) => [it.x + x * c - y * s, it.y + x * s + y * c]);
+}
+
+export const snap = (v, step) => (step > 0 ? Math.round(v / step) * step : v);
+export const round = (v, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
