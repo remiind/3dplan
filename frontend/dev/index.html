@@ -9,6 +9,7 @@ body.cards-mode #host{display:none} body.cards-mode .cards{display:grid}</style>
 import '../../custom_components/plan3d/frontend/plan3d.js';
 import { makeHass, samplePlan } from './fakehass.js';
 const params = new URLSearchParams(location.search);
+if (params.has('autoheight')) document.getElementById('host').style.height = 'auto';
 let el;
 const cards = [];
 const hass = makeHass((h) => { window.hass = h; if (el) el.hass = h; cards.forEach((c) => (c.hass = h)); });

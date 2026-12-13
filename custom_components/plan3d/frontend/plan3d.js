@@ -4747,17 +4747,19 @@ void main() {
     </div>`}};Re(Tr,"properties",{hass:{attribute:!1},narrow:{type:Boolean},panel:{attribute:!1},_plans:{state:!0},_plan:{state:!0},_floorId:{state:!0},_selection:{state:!0},_view:{state:!0},_tool:{state:!0},_placeType:{state:!0},_canEdit:{state:!0},_saveState:{state:!0},_revision:{state:!0},_dialog:{state:!0},_toast:{state:!0},_leftOpen:{state:!0},_rightOpen:{state:!0},_allFloors3d:{state:!0},_menu:{state:!0},_loading:{state:!0},_error:{state:!0}}),Re(Tr,"styles",[fi,He`
       :host {
         display: block;
-        height: 100%;
         background: var(--p3d-bg);
       }
       .center {
-        height: 100%;
+        height: 100vh;
         display: grid;
         place-items: center;
         color: var(--p3d-muted);
       }
+      /* HA gibt dem Panel keine feste Höhe -> an der Fensterhöhe festmachen,
+         sonst wächst alles mit der Objektliste und der Plan landet unten */
       .app {
-        height: 100%;
+        height: 100vh;
+        height: 100dvh;
         display: flex;
         flex-direction: column;
         min-height: 0;
@@ -5323,4 +5325,4 @@ void main() {
         gap: 8px;
         align-items: center;
       }
-    `]);customElements.get("plan3d-card")||customElements.define("plan3d-card",Ar);customElements.get("plan3d-card-editor")||customElements.define("plan3d-card-editor",Rr);window.customCards=window.customCards||[];window.customCards.some(s=>s.type==="plan3d-card")||window.customCards.push({type:"plan3d-card",name:"3DPlan",description:"3D-Grundriss mit Lichtern, Fenstern und Anwesenheit live",preview:!1,documentationURL:"https://github.com/remiind/3dplan"});var ky="0.3.0";window.__plan3dLogged||(window.__plan3dLogged=!0,console.info(`%c 3DPlan %c ${ky} `,"background:#7aa2f7;color:#13141c;font-weight:700;border-radius:3px 0 0 3px","background:#24283b;color:#c0caf5;border-radius:0 3px 3px 0"));
+    `]);customElements.get("plan3d-card")||customElements.define("plan3d-card",Ar);customElements.get("plan3d-card-editor")||customElements.define("plan3d-card-editor",Rr);window.customCards=window.customCards||[];window.customCards.some(s=>s.type==="plan3d-card")||window.customCards.push({type:"plan3d-card",name:"3DPlan",description:"3D-Grundriss mit Lichtern, Fenstern und Anwesenheit live",preview:!1,documentationURL:"https://github.com/remiind/3dplan"});var ky="0.3.1";window.__plan3dLogged||(window.__plan3dLogged=!0,console.info(`%c 3DPlan %c ${ky} `,"background:#7aa2f7;color:#13141c;font-weight:700;border-radius:3px 0 0 3px","background:#24283b;color:#c0caf5;border-radius:0 3px 3px 0"));

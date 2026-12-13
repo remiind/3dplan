@@ -1103,17 +1103,19 @@ export class Plan3DPanel extends LitElement {
     css`
       :host {
         display: block;
-        height: 100%;
         background: var(--p3d-bg);
       }
       .center {
-        height: 100%;
+        height: 100vh;
         display: grid;
         place-items: center;
         color: var(--p3d-muted);
       }
+      /* HA gibt dem Panel keine feste Höhe -> an der Fensterhöhe festmachen,
+         sonst wächst alles mit der Objektliste und der Plan landet unten */
       .app {
-        height: 100%;
+        height: 100vh;
+        height: 100dvh;
         display: flex;
         flex-direction: column;
         min-height: 0;

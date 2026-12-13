@@ -41,6 +41,7 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 
 ## Stolpersteine (gelernt)
 
+- Panel-Höhe (0.3.1): HA gibt dem Custom-Panel keine feste Höhe, `height:100%` greift nicht. Ohne feste Höhe wächst das Panel mit der Objektliste links, und Plan und 3D landen unten außerhalb des Bildschirms. Deshalb `.app { height: 100dvh }`. Testseite mit `?autoheight` stellt das nach.
 - `ha-card` außerhalb von HA ist ein unbekanntes Element und damit `display:inline` → in der Karte explizit `display:block` setzen, sonst Höhe 0.
 - Pointer-Capture im 2D-Editor auf dem `<svg>` setzen, nicht auf dem Host. Sonst kommen die Move-Events nicht mehr an. Deshalb wird das Trefferziel schon bei `pointerdown` gemerkt (`_downHit`).
 - Statische HTTP-Pfade lassen sich in HA nicht abmelden → nur einmal pro HA-Start registrieren (`hass.data[DOMAIN]["http_registered"]`), sonst scheitert ein Reload der Integration.
