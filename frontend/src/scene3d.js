@@ -17,6 +17,23 @@ const it_isStrip = (it) => it.type === 'strip' || it.type === 'chain';
 const MAX_POINT_LIGHTS = 14;
 
 const col = (hex) => new THREE.Color(hex);
+
+// Möbel und Figuren reagieren gedämpft auf direktes Licht (Raumlampen, Sonne): sonst entstehen
+// auf Tischplatten & Co. grelle Flecken. Wände/Böden bleiben voll beleuchtet (die sollen sich färben).
+const DIRECT_DIFFUSE = 0.42;
+const DIRECT_SPECULAR = 0.2;
+function dampDirect(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      reflectedLight.directDiffuse *= ${DIRECT_DIFFUSE.toFixed(2)};
+      reflectedLight.directSpecular *= ${DIRECT_SPECULAR.toFixed(2)};`,
+    );
+  };
+  mat.customProgramCacheKey = () => 'p3d-damped';
+  return mat;
+}
 const lerpHex = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 
 function boxGeo(w, h, d, x = 0, y = 0, z = 0) {
@@ -1640,7 +1657,12 @@ export class Scene3D {
   }
 
   _materials(color) {
-    return this._cached(`mats|${color}`, () => this._makeMaterials(color));
+    return this._cached(`mats|${color}`, () => {
+      const m = this._makeMaterials(color);
+      dampDirect(m.body);
+      dampDirect(m.soft);
+      return m;
+    });
   }
 
   _makeMaterials(color) {
@@ -1672,7 +1694,7 @@ export class Scene3D {
   }
 
   _extraMat(color, kind) {
-    return this._cached(`extra|${kind}|${color}`, () => this._makeExtraMat(color, kind));
+    return this._cached(`extra|${kind}|${color}`, () => dampDirect(this._makeExtraMat(color, kind)));
   }
 
   _makeExtraMat(color, kind) {
@@ -1733,7 +1755,7 @@ export class Scene3D {
       }
       for (const e of byKey.values()) this._addParts(group, e.geos, this._extraMat(e.color, e.kind), null, pick);
       if (parts.screen) {
-        const smat = new THREE.MeshStandardMaterial({ color: 0x0b0c12, emissive: 0x000000, roughness: 0.3 });
+        const smat = dampDirect(new THREE.MeshStandardMaterial({ color: 0x0b0c12, emissive: 0x000000, roughness: 0.3 }));
         const screen = new THREE.Mesh(parts.screen, smat);
         screen.userData.pick = pick;
         group.add(screen);
@@ -1742,7 +1764,7 @@ export class Scene3D {
       if (parts.glow.length) {
         // Leuchtteile (Lichtring der Echos, Heizkörper): leuchten in der Katalogfarbe, wenn die Entität aktiv ist
         const entry = catalogEntry(it.type);
-        const gmat = new THREE.MeshStandardMaterial({ color: mats.body.color.clone(), emissive: 0x000000, roughness: 0.5, vertexColors: false });
+        const gmat = dampDirect(new THREE.MeshStandardMaterial({ color: mats.body.color.clone(), emissive: 0x000000, roughness: 0.5, vertexColors: false }));
         if (it.type.startsWith('echo')) gmat.color.set(0x1f2335);
         this._addParts(group, parts.glow, gmat, null, pick);
         if (it.entity) this.dyn.screens.push({ it, mat: gmat, color: entry.glow || '#7aa2f7', glowPart: true });
@@ -2008,17 +2030,20 @@ export class Scene3D {
   _makePerson(group, [x, y], color, entity, roomId) {
     // Personen immer im Türkis der Sensoren, damit sie sich vom Raum abheben
     const pc = '#73daca';
-    const mat = new THREE.MeshStandardMaterial({
-      color: lerpHex('#1a1b26', pc, 0.6),
-      emissive: col(pc),
-      emissiveIntensity: 1.25,
-      transparent: true,
-      opacity: 0.95,
-      roughness: 0.4,
-    });
+    // Figur leuchtet nur noch leicht (früher 1,25 → stark überstrahlt), reagiert gedämpft auf Licht
+    const mat = dampDirect(
+      new THREE.MeshStandardMaterial({
+        color: lerpHex('#1a1b26', pc, 0.55),
+        emissive: col(pc),
+        emissiveIntensity: 0.13,
+        transparent: true,
+        opacity: 0.92,
+        roughness: 0.8,
+      }),
+    );
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.28, 0.36, 32),
-      new THREE.MeshBasicMaterial({ color: pc, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: pc, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.015;
