@@ -18,6 +18,7 @@ frontend/src/               Quellcode des Frontends (Lit + three.js, esbuild)
   view3d.js                 <p3d-view3d>: Lit-Hülle um Scene3D
   panel.js                  <plan3d-panel>: Panel mit Editor/Split/3D/Live, Undo, Autosave
   card.js                   <plan3d-card> + <plan3d-card-editor>
+  thumbnails.js             Vorschaubilder der Bibliothek (Offscreen-Renderer, nutzt die Bau-Methoden von Scene3D)
   neonplan.js               Import von NeonPlan 3D (Export, Vollbackup, .storage) → 3DPlan-Plan
   entity-picker.js, icons.js, theme.js
 frontend/dev/               Testseite mit simuliertem hass (fakehass.js) + Beispielwohnung, neonplan-sample.json (Vollbackup-Testdatei)
@@ -44,6 +45,13 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 - Türtypen: `door` (Innentür), `passage` (Durchgang), `front_door` (Haustür), `patio_door` (Terrassentür, Glasblatt). In 3D sichtbar sind nur `VISIBLE_DOORS` (Haus- und Terrassentür), alle anderen schneiden nur die Wand aus. Im 2D-Editor bleiben alle sichtbar.
 - Rollos: `windowCover(floor, it)` = eigenes `it.cover` oder das `cover` eines angrenzenden Raums (`roomsOfOpening`: Raumkante näher als Wandstärke). `coverClosed()` → 0 offen … 1 zu (aus `current_position`, sonst Zustand). 3D: Lamellen-Textur, die vom Fenstersturz nach unten wächst (animiert).
 - Licht: Bodenschein mit radialer Alpha-Textur (`haloGradient`) statt Kreisfläche mit fester Deckkraft – sonst entsteht ein hartes Oval. PointLights mit großer Reichweite und geringer Abnahme (gleichmäßiger), niedrige Emissive-Werte, Bloom-Schwelle 0,42.
+
+## Bibliothek (0.5.0)
+
+- Katalog-Einträge haben `cats: [...]` (Mehrfachzuordnung), Reihenfolge der Kategorien = `CATEGORIES`. Die erste Kategorie ist die „Hauptkategorie“ (Optgroup im Typ-Feld).
+- Möbelmodelle in `furnitureParts(type, W, D, H)`: `body`/`soft` nehmen die Möbelfarbe, `extra` sind Teile mit eigener Farbe (`{geo, color, kind}`, kind solid|water|mirror|glass), z. B. Töpfe, Stämme, Wasser, Dart-Ringe. Hilfen `pose()` (drehen Z→X→Y, dann verschieben) und `blade()` (Blatt ab y=0).
+- Vorschaubilder: `thumbnails.js` baut jedes Objekt über `Object.create(Scene3D.prototype)` mit eigenem `theme/plan/dyn/root` und rendert es mit einem eigenen kleinen Renderer (alpha, preserveDrawingBuffer) als Data-URL. Erzeugt wird nur, was gerade sichtbar ist (offene Kategorie/Suche), in Paketen von ~24 ms; danach wird der Renderer freigegeben. Lampen „an“ ohne Bodenschein (der Bodenschein muss aus dem Baum, sonst zählt er zum Ausschnitt), Innentür wird wie Haustür gezeigt, Fenster/Türen in einem Wandstück.
+- Neue Möbeltypen brauchen: Katalog-Eintrag, Modell in `furnitureParts`, ggf. 2D-Symbol in `plan2d.js` (`_furnitureSymbol`) und Zuordnung in `neonplan.js` (`TYPE_MAP`).
 
 ## Stolpersteine (gelernt)
 

@@ -865,8 +865,63 @@ export class Plan2D extends LitElement {
         extra = svg`<ellipse cx="0" cy="0.02" rx=${W * 0.35} ry=${D * 0.3} fill="none" stroke=${c} stroke-width="1" vector-effect="non-scaling-stroke" />`;
         break;
       case 'plant':
+      case 'table_plant':
+      case 'cactus':
+      case 'snake_plant':
+      case 'vase':
         return svg`<circle r=${Math.min(W, D) / 2} fill=${c} fill-opacity=${fillOp + 0.1} stroke=${c} stroke-width="1.1" vector-effect="non-scaling-stroke" />
           <circle r=${Math.min(W, D) / 5} fill="none" stroke=${c} stroke-width="1" vector-effect="non-scaling-stroke" />`;
+      case 'dragon_tree':
+      case 'palm':
+      case 'monstera': {
+        // Blätter als Strahlen von der Mitte
+        const r = Math.min(W, D) / 2;
+        const n = it.type === 'monstera' ? 7 : 9;
+        const rays = Array.from({ length: n }, (_, i) => {
+          const a = (i / n) * Math.PI * 2;
+          return line(0, 0, Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
+        });
+        return svg`<circle r=${r} fill=${c} fill-opacity=${fillOp} stroke=${c} stroke-width="1.1" vector-effect="non-scaling-stroke" />${rays}
+          <circle r=${r * 0.25} fill=${c} fill-opacity="0.4" stroke=${c} stroke-width="1" vector-effect="non-scaling-stroke" />`;
+      }
+      case 'round_table':
+      case 'side_table':
+        return svg`<ellipse rx=${W / 2} ry=${D / 2} fill=${c} fill-opacity=${fillOp} stroke=${c} stroke-width="1.1" vector-effect="non-scaling-stroke" />
+          <ellipse rx=${W / 2 - 0.05} ry=${D / 2 - 0.05} fill="none" stroke=${c} stroke-opacity="0.6" stroke-width="1" vector-effect="non-scaling-stroke" />`;
+      case 'office_chair':
+        return svg`<circle r=${Math.min(W, D) / 2} fill="none" stroke=${c} stroke-opacity="0.6" stroke-width="1" vector-effect="non-scaling-stroke" />
+          <rect x=${-W * 0.38} y=${-D * 0.36} width=${W * 0.76} height=${D * 0.72} rx="0.06" fill=${c} fill-opacity=${fillOp + 0.1} stroke=${c} stroke-width="1.1" vector-effect="non-scaling-stroke" />
+          ${rect(-W * 0.36, -D * 0.42, W * 0.72, 0.07)}`;
+      case 'dog_bed':
+        return svg`<ellipse rx=${W / 2} ry=${D / 2} fill=${c} fill-opacity=${fillOp} stroke=${c} stroke-width="1.1" vector-effect="non-scaling-stroke" />
+          <ellipse rx=${W * 0.33} ry=${D * 0.3} fill=${c} fill-opacity="0.3" stroke=${c} stroke-width="1" vector-effect="non-scaling-stroke" />`;
+      case 'dartboard':
+        return svg`${base}<circle r=${Math.min(W, 0.2)} fill="none" stroke="#f7768e" stroke-width="1" vector-effect="non-scaling-stroke" />`;
+      case 'washer':
+        extra = svg`<circle r=${Math.min(W, D) * 0.3} fill="none" stroke=${c} stroke-width="1" vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'aquarium':
+        extra = svg`<rect x=${-W / 2 + 0.03} y=${-D / 2 + 0.03} width=${W - 0.06} height=${D - 0.06} fill="#2ac3de" fill-opacity="0.25" />`;
+        break;
+      case 'monitor':
+        extra = svg`<rect x=${-W / 2} y=${-0.02} width=${W} height="0.03" fill=${c} />`;
+        break;
+      case 'gas_grill':
+        extra = svg`${rect(-W * 0.31, -D / 2, W * 0.62, D, 0.3)}${line(-W * 0.2, 0, W * 0.2, 0)}`;
+        break;
+      case 'nightstand':
+      case 'dresser':
+      case 'sideboard':
+      case 'kitchen_wall':
+        extra = line(-W / 2, D / 2 - 0.04, W / 2, D / 2 - 0.04);
+        break;
+      case 'wall_mirror':
+      case 'picture':
+        extra = svg`<rect x=${-W / 2} y=${-D / 2} width=${W} height=${D} fill=${it.type === 'wall_mirror' ? '#c0caf5' : c} fill-opacity="0.6" />`;
+        break;
+      case 'printer3d':
+        extra = svg`${rect(-W / 2 + 0.06, -D / 2 + 0.06, W - 0.12, D - 0.12, 0.1)}${line(-W / 2 + 0.03, 0, W / 2 - 0.03, 0)}`;
+        break;
       default:
         break;
     }

@@ -32,59 +32,102 @@ export const clone = (v) => JSON.parse(JSON.stringify(v));
 // ---------------------------------------------------------------------------
 
 export const CATEGORIES = [
-  { id: 'furniture', label: 'Möbel' },
+  { id: 'living', label: 'Wohnzimmer' },
+  { id: 'bedroom', label: 'Schlafzimmer' },
+  { id: 'kitchen', label: 'Küche' },
+  { id: 'tables', label: 'Tische' },
+  { id: 'cupboards', label: 'Schränke' },
+  { id: 'office', label: 'Büro' },
+  { id: 'bath', label: 'Bad' },
+  { id: 'decor', label: 'Dekoration' },
   { id: 'light', label: 'Lampen' },
   { id: 'opening', label: 'Fenster & Türen' },
   { id: 'sensor', label: 'Sensoren & Geräte' },
 ];
 
-// kind: furniture | light | window | door | sensor
+// kind: furniture | light | window | door | sensor; cats = Kategorien der Bibliothek (Mehrfachnennung erlaubt)
 export const CATALOG = [
-  // Möbel
-  { type: 'sofa', kind: 'furniture', cat: 'furniture', label: 'Sofa', w: 2.2, d: 0.95, h: 0.85, color: '#5b6577' },
-  { type: 'armchair', kind: 'furniture', cat: 'furniture', label: 'Sessel', w: 0.9, d: 0.9, h: 0.85, color: '#5b6577' },
-  { type: 'bed', kind: 'furniture', cat: 'furniture', label: 'Doppelbett', w: 1.8, d: 2.1, h: 0.9, color: '#8a90a2' },
-  { type: 'bed_single', kind: 'furniture', cat: 'furniture', label: 'Einzelbett', w: 1.0, d: 2.1, h: 0.9, color: '#8a90a2' },
-  { type: 'table', kind: 'furniture', cat: 'furniture', label: 'Esstisch', w: 1.6, d: 0.9, h: 0.75, color: '#c49a6c' },
-  { type: 'coffee_table', kind: 'furniture', cat: 'furniture', label: 'Couchtisch', w: 1.1, d: 0.6, h: 0.42, color: '#c49a6c' },
-  { type: 'chair', kind: 'furniture', cat: 'furniture', label: 'Stuhl', w: 0.45, d: 0.5, h: 0.9, color: '#c49a6c' },
-  { type: 'desk', kind: 'furniture', cat: 'furniture', label: 'Schreibtisch', w: 1.4, d: 0.7, h: 0.75, color: '#d8dce8' },
-  { type: 'wardrobe', kind: 'furniture', cat: 'furniture', label: 'Schrank', w: 2.0, d: 0.6, h: 2.2, color: '#d8dce8' },
-  { type: 'shelf', kind: 'furniture', cat: 'furniture', label: 'Regal', w: 0.8, d: 0.35, h: 1.8, color: '#c49a6c' },
-  { type: 'sideboard', kind: 'furniture', cat: 'furniture', label: 'Lowboard', w: 1.8, d: 0.4, h: 0.5, color: '#5b6577' },
-  { type: 'tv', kind: 'furniture', cat: 'furniture', label: 'Fernseher', w: 1.45, d: 0.06, h: 0.84, z: 0.55, color: '#1a1b26', screen: true },
-  { type: 'kitchen', kind: 'furniture', cat: 'furniture', label: 'Küchenzeile', w: 2.4, d: 0.6, h: 0.9, color: '#d8dce8' },
-  { type: 'fridge', kind: 'furniture', cat: 'furniture', label: 'Kühlschrank', w: 0.6, d: 0.65, h: 1.85, color: '#d8dce8' },
-  { type: 'bathtub', kind: 'furniture', cat: 'furniture', label: 'Badewanne', w: 1.7, d: 0.75, h: 0.58, color: '#ffffff' },
-  { type: 'shower', kind: 'furniture', cat: 'furniture', label: 'Dusche', w: 0.9, d: 0.9, h: 2.0, color: '#7dcfff' },
-  { type: 'toilet', kind: 'furniture', cat: 'furniture', label: 'WC', w: 0.38, d: 0.6, h: 0.8, color: '#ffffff' },
-  { type: 'sink', kind: 'furniture', cat: 'furniture', label: 'Waschbecken', w: 0.6, d: 0.45, h: 0.85, color: '#ffffff' },
-  { type: 'plant', kind: 'furniture', cat: 'furniture', label: 'Pflanze', w: 0.45, d: 0.45, h: 1.2, color: '#9ece6a' },
-  { type: 'rug', kind: 'furniture', cat: 'furniture', label: 'Teppich', w: 2.0, d: 1.4, h: 0.01, color: '#bb9af7' },
-  { type: 'box', kind: 'furniture', cat: 'furniture', label: 'Quader', w: 0.6, d: 0.6, h: 0.6, color: '#8a90a2' },
+  // Wohnzimmer
+  { type: 'sofa', kind: 'furniture', cats: ['living'], label: 'Sofa', w: 2.2, d: 0.95, h: 0.85, color: '#5b6577' },
+  { type: 'armchair', kind: 'furniture', cats: ['living'], label: 'Sessel', w: 0.9, d: 0.9, h: 0.85, color: '#5b6577' },
+  { type: 'tv', kind: 'furniture', cats: ['living', 'bedroom'], label: 'Fernseher', w: 1.45, d: 0.06, h: 0.84, z: 0.55, color: '#1a1b26', screen: true },
+  { type: 'aquarium', kind: 'furniture', cats: ['living', 'decor'], label: 'Aquarium', w: 1.0, d: 0.4, h: 1.25, color: '#3b4261' },
+  { type: 'dartboard', kind: 'furniture', cats: ['living', 'decor'], label: 'Dartscheibe', w: 0.45, d: 0.05, h: 0.45, z: 1.5, color: '#1a1b26' },
+  { type: 'dog_bed', kind: 'furniture', cats: ['living', 'bedroom'], label: 'Hundekörbchen', w: 0.8, d: 0.6, h: 0.22, color: '#c49a6c' },
+  { type: 'rug', kind: 'furniture', cats: ['living', 'bedroom', 'decor'], label: 'Teppich', w: 2.0, d: 1.4, h: 0.01, color: '#bb9af7' },
+
+  // Schlafzimmer
+  { type: 'bed', kind: 'furniture', cats: ['bedroom'], label: 'Doppelbett', w: 1.8, d: 2.1, h: 0.9, color: '#8a90a2' },
+  { type: 'bed_single', kind: 'furniture', cats: ['bedroom'], label: 'Einzelbett', w: 1.0, d: 2.1, h: 0.9, color: '#8a90a2' },
+  { type: 'nightstand', kind: 'furniture', cats: ['bedroom', 'cupboards'], label: 'Nachttisch', w: 0.45, d: 0.4, h: 0.5, color: '#c49a6c' },
+  { type: 'dresser', kind: 'furniture', cats: ['bedroom', 'cupboards'], label: 'Kommode', w: 1.0, d: 0.45, h: 0.85, color: '#d8dce8' },
+  { type: 'wardrobe', kind: 'furniture', cats: ['bedroom', 'cupboards'], label: 'Kleiderschrank', w: 2.0, d: 0.6, h: 2.2, color: '#d8dce8' },
+  { type: 'wall_mirror', kind: 'furniture', cats: ['bedroom', 'bath', 'decor'], label: 'Wandspiegel', w: 0.6, d: 0.03, h: 1.0, z: 0.9, color: '#c0caf5' },
+
+  // Küche
+  { type: 'kitchen', kind: 'furniture', cats: ['kitchen'], label: 'Küchenzeile', w: 2.4, d: 0.6, h: 0.9, color: '#d8dce8' },
+  { type: 'kitchen_wall', kind: 'furniture', cats: ['kitchen', 'cupboards'], label: 'Hängeschrank', w: 1.2, d: 0.35, h: 0.7, z: 1.45, color: '#d8dce8' },
+  { type: 'fridge', kind: 'furniture', cats: ['kitchen'], label: 'Kühlschrank', w: 0.6, d: 0.65, h: 1.85, color: '#d8dce8' },
+  { type: 'gas_grill', kind: 'furniture', cats: ['kitchen'], label: 'Gasgrill', w: 1.25, d: 0.55, h: 1.15, color: '#1f2335' },
+
+  // Tische
+  { type: 'table', kind: 'furniture', cats: ['tables', 'kitchen'], label: 'Esstisch', w: 1.6, d: 0.9, h: 0.75, color: '#c49a6c' },
+  { type: 'round_table', kind: 'furniture', cats: ['tables', 'kitchen'], label: 'Runder Tisch', w: 1.1, d: 1.1, h: 0.75, color: '#c49a6c' },
+  { type: 'coffee_table', kind: 'furniture', cats: ['tables', 'living'], label: 'Couchtisch', w: 1.1, d: 0.6, h: 0.42, color: '#c49a6c' },
+  { type: 'side_table', kind: 'furniture', cats: ['tables', 'living', 'bedroom'], label: 'Beistelltisch', w: 0.45, d: 0.45, h: 0.55, color: '#c49a6c' },
+  { type: 'desk', kind: 'furniture', cats: ['tables', 'office'], label: 'Schreibtisch', w: 1.4, d: 0.7, h: 0.75, color: '#d8dce8' },
+  { type: 'chair', kind: 'furniture', cats: ['tables', 'kitchen'], label: 'Stuhl', w: 0.45, d: 0.5, h: 0.9, color: '#c49a6c' },
+
+  // Schränke
+  { type: 'shelf', kind: 'furniture', cats: ['cupboards', 'living', 'office'], label: 'Regal', w: 0.8, d: 0.35, h: 1.8, color: '#c49a6c' },
+  { type: 'sideboard', kind: 'furniture', cats: ['cupboards', 'living'], label: 'Lowboard', w: 1.8, d: 0.4, h: 0.5, color: '#5b6577' },
+  { type: 'box', kind: 'furniture', cats: ['cupboards'], label: 'Quader', w: 0.6, d: 0.6, h: 0.6, color: '#8a90a2' },
+
+  // Büro
+  { type: 'office_chair', kind: 'furniture', cats: ['office'], label: 'Bürostuhl', w: 0.62, d: 0.62, h: 1.15, color: '#1f2335' },
+  { type: 'monitor', kind: 'furniture', cats: ['office'], label: 'Bildschirm', w: 0.62, d: 0.2, h: 0.48, z: 0.75, color: '#1a1b26', screen: true },
+  { type: 'printer3d', kind: 'furniture', cats: ['office'], label: '3D-Drucker', w: 0.45, d: 0.45, h: 0.5, z: 0.75, color: '#2a2f45' },
+
+  // Bad
+  { type: 'bathtub', kind: 'furniture', cats: ['bath'], label: 'Badewanne', w: 1.7, d: 0.75, h: 0.58, color: '#ffffff' },
+  { type: 'shower', kind: 'furniture', cats: ['bath'], label: 'Dusche', w: 0.9, d: 0.9, h: 2.0, color: '#7dcfff' },
+  { type: 'toilet', kind: 'furniture', cats: ['bath'], label: 'WC', w: 0.38, d: 0.6, h: 0.8, color: '#ffffff' },
+  { type: 'sink', kind: 'furniture', cats: ['bath'], label: 'Waschbecken', w: 0.6, d: 0.45, h: 0.85, color: '#ffffff' },
+  { type: 'washer', kind: 'furniture', cats: ['bath'], label: 'Waschmaschine', w: 0.6, d: 0.6, h: 0.85, color: '#ffffff' },
+
+  // Dekoration
+  { type: 'plant', kind: 'furniture', cats: ['decor', 'living'], label: 'Zimmerpflanze', w: 0.45, d: 0.45, h: 1.2, color: '#9ece6a' },
+  { type: 'dragon_tree', kind: 'furniture', cats: ['decor', 'living'], label: 'Drachenbaum', w: 0.6, d: 0.6, h: 1.8, color: '#9ece6a' },
+  { type: 'monstera', kind: 'furniture', cats: ['decor', 'living'], label: 'Monstera', w: 0.8, d: 0.8, h: 1.1, color: '#73b86a' },
+  { type: 'palm', kind: 'furniture', cats: ['decor', 'living'], label: 'Palme', w: 0.9, d: 0.9, h: 1.7, color: '#9ece6a' },
+  { type: 'snake_plant', kind: 'furniture', cats: ['decor', 'bath', 'bedroom'], label: 'Bogenhanf', w: 0.35, d: 0.35, h: 0.8, color: '#7fb55c' },
+  { type: 'cactus', kind: 'furniture', cats: ['decor', 'office'], label: 'Kaktus', w: 0.3, d: 0.3, h: 0.7, color: '#6fae5f' },
+  { type: 'table_plant', kind: 'furniture', cats: ['decor', 'kitchen', 'office'], label: 'Tischpflanze', w: 0.2, d: 0.2, h: 0.3, z: 0.75, color: '#9ece6a' },
+  { type: 'vase', kind: 'furniture', cats: ['decor'], label: 'Vase', w: 0.18, d: 0.18, h: 0.4, z: 0.75, color: '#bb9af7' },
+  { type: 'picture', kind: 'furniture', cats: ['decor', 'living', 'bedroom'], label: 'Wandbild', w: 0.8, d: 0.03, h: 0.6, z: 1.3, color: '#7aa2f7' },
 
   // Lampen (z = Höhe Unterkante über Boden; null -> wird an Decke gehängt)
-  { type: 'ceiling', kind: 'light', cat: 'light', label: 'Deckenleuchte', w: 0.45, d: 0.45, h: 0.08, z: null, color: '#d8dce8' },
-  { type: 'pendant', kind: 'light', cat: 'light', label: 'Pendelleuchte', w: 0.35, d: 0.35, h: 0.25, z: 1.6, color: '#d8dce8' },
-  { type: 'spot', kind: 'light', cat: 'light', label: 'Spot', w: 0.1, d: 0.1, h: 0.05, z: null, color: '#d8dce8' },
-  { type: 'floor_lamp', kind: 'light', cat: 'light', label: 'Stehlampe', w: 0.35, d: 0.35, h: 1.6, z: 0, color: '#d8dce8' },
-  { type: 'table_lamp', kind: 'light', cat: 'light', label: 'Tischlampe', w: 0.25, d: 0.25, h: 0.45, z: 0.75, color: '#d8dce8' },
-  { type: 'strip', kind: 'light', cat: 'light', label: 'LED-Strip', w: 2.0, d: 0.03, h: 0.02, z: 0.05, color: '#d8dce8' },
-  { type: 'bulb', kind: 'light', cat: 'light', label: 'Hue Bloom / Akzent', w: 0.15, d: 0.15, h: 0.15, z: 0, color: '#d8dce8' },
+  { type: 'ceiling', kind: 'light', cats: ['light'], label: 'Deckenleuchte', w: 0.45, d: 0.45, h: 0.08, z: null, color: '#d8dce8' },
+  { type: 'pendant', kind: 'light', cats: ['light'], label: 'Pendelleuchte', w: 0.35, d: 0.35, h: 0.25, z: 1.6, color: '#d8dce8' },
+  { type: 'spot', kind: 'light', cats: ['light'], label: 'Spot', w: 0.1, d: 0.1, h: 0.05, z: null, color: '#d8dce8' },
+  { type: 'floor_lamp', kind: 'light', cats: ['light'], label: 'Stehlampe', w: 0.35, d: 0.35, h: 1.6, z: 0, color: '#d8dce8' },
+  { type: 'table_lamp', kind: 'light', cats: ['light'], label: 'Tischlampe', w: 0.25, d: 0.25, h: 0.45, z: 0.75, color: '#d8dce8' },
+  { type: 'strip', kind: 'light', cats: ['light'], label: 'LED-Strip', w: 2.0, d: 0.03, h: 0.02, z: 0.05, color: '#d8dce8' },
+  { type: 'bulb', kind: 'light', cats: ['light'], label: 'Hue Bloom / Akzent', w: 0.15, d: 0.15, h: 0.15, z: 0, color: '#d8dce8' },
 
   // Öffnungen (z = Brüstungshöhe)
-  { type: 'window', kind: 'window', cat: 'opening', label: 'Fenster', w: 1.2, d: 0.12, h: 1.3, z: 0.9, color: '#7dcfff' },
-  { type: 'window_tall', kind: 'window', cat: 'opening', label: 'Balkontür', w: 0.9, d: 0.12, h: 2.1, z: 0, color: '#7dcfff' },
-  { type: 'door', kind: 'door', cat: 'opening', label: 'Innentür', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#c49a6c' },
-  { type: 'passage', kind: 'door', cat: 'opening', label: 'Durchgang', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#8a90a2' },
-  { type: 'front_door', kind: 'door', cat: 'opening', label: 'Haustür', w: 1.0, d: 0.12, h: 2.1, z: 0, color: '#c49a6c' },
-  { type: 'patio_door', kind: 'door', cat: 'opening', label: 'Terrassentür', w: 1.0, d: 0.12, h: 2.15, z: 0, color: '#7dcfff' },
+  { type: 'window', kind: 'window', cats: ['opening'], label: 'Fenster', w: 1.2, d: 0.12, h: 1.3, z: 0.9, color: '#7dcfff' },
+  { type: 'window_tall', kind: 'window', cats: ['opening'], label: 'Balkontür', w: 0.9, d: 0.12, h: 2.1, z: 0, color: '#7dcfff' },
+  { type: 'door', kind: 'door', cats: ['opening'], label: 'Innentür', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#c49a6c' },
+  { type: 'passage', kind: 'door', cats: ['opening'], label: 'Durchgang', w: 0.9, d: 0.12, h: 2.05, z: 0, color: '#8a90a2' },
+  { type: 'front_door', kind: 'door', cats: ['opening'], label: 'Haustür', w: 1.0, d: 0.12, h: 2.1, z: 0, color: '#c49a6c' },
+  { type: 'patio_door', kind: 'door', cats: ['opening'], label: 'Terrassentür', w: 1.0, d: 0.12, h: 2.15, z: 0, color: '#7dcfff' },
 
   // Sensoren & Geräte
-  { type: 'presence', kind: 'sensor', cat: 'sensor', label: 'Präsenzsensor', w: 0.12, d: 0.12, h: 0.08, z: 2.0, color: '#73daca', show: 'person' },
-  { type: 'motion', kind: 'sensor', cat: 'sensor', label: 'Bewegungsmelder', w: 0.08, d: 0.08, h: 0.08, z: 2.0, color: '#73daca', show: 'person' },
-  { type: 'climate', kind: 'sensor', cat: 'sensor', label: 'Temperatur', w: 0.08, d: 0.08, h: 0.08, z: 1.5, color: '#ff9e64', show: 'value' },
-  { type: 'device', kind: 'sensor', cat: 'sensor', label: 'Gerät / Schalter', w: 0.15, d: 0.15, h: 0.15, z: 0.3, color: '#bb9af7', show: 'dot' },
+  { type: 'presence', kind: 'sensor', cats: ['sensor'], label: 'Präsenzsensor', w: 0.12, d: 0.12, h: 0.08, z: 2.0, color: '#73daca', show: 'person' },
+  { type: 'motion', kind: 'sensor', cats: ['sensor'], label: 'Bewegungsmelder', w: 0.08, d: 0.08, h: 0.08, z: 2.0, color: '#73daca', show: 'person' },
+  { type: 'climate', kind: 'sensor', cats: ['sensor'], label: 'Temperatur', w: 0.08, d: 0.08, h: 0.08, z: 1.5, color: '#ff9e64', show: 'value' },
+  { type: 'device', kind: 'sensor', cats: ['sensor'], label: 'Gerät / Schalter', w: 0.15, d: 0.15, h: 0.15, z: 0.3, color: '#bb9af7', show: 'dot' },
 ];
 
 export const catalogEntry = (type) => CATALOG.find((c) => c.type === type) || CATALOG.find((c) => c.type === 'box');

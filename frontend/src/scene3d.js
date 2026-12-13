@@ -116,8 +116,31 @@ function shadeVertical(geo, bottom, top, y0, y1) {
 // Möbel: einfache Low-Poly-Formen, Unterkante bei y=0, Mitte bei x=z=0, Front = +z
 // Rückgabe: { body: [geo], soft: [geo], glass: [geo], screen: geo|null }
 // ---------------------------------------------------------------------------
+// Geometrie drehen (Grad, Reihenfolge Z-X-Y wie "kippen, dann um die Hochachse drehen") und verschieben
+function pose(geo, { rx = 0, ry = 0, rz = 0, x = 0, y = 0, z = 0 } = {}) {
+  if (rz) geo.rotateZ(rz * DEG);
+  if (rx) geo.rotateX(rx * DEG);
+  if (ry) geo.rotateY(ry * DEG);
+  geo.translate(x, y, z);
+  return geo;
+}
+
+// Blatt/Halm, das an der Basis (y=0) ansetzt
+const blade = (w, len, t = 0.008) => new THREE.BoxGeometry(w, len, t).translate(0, len / 2, 0);
+
+const POT = '#a26b50';
+const POT_GREY = '#8a90a2';
+const SOIL = '#3b2f2a';
+const WOOD = '#7a5a3c';
+
 function furnitureParts(type, W, D, H) {
-  const p = { body: [], soft: [], glass: [], screen: null };
+  const p = { body: [], soft: [], glass: [], screen: null, extra: [] };
+  const extra = (geo, color, kind = 'solid') => p.extra.push({ geo, color, kind });
+  const pot = (r, h, color = POT) => {
+    extra(cylGeo(r, r * 0.78, h, 0, h / 2, 0, 16), color);
+    extra(cylGeo(r * 0.92, r * 0.92, 0.01, 0, h - 0.01, 0, 16), SOIL);
+  };
+  const disc = (r, h, x, y, z, color, kind) => extra(pose(cylGeo(r, r, h, 0, 0, 0, 32), { rx: 90, x, y, z }), color, kind);
   const legs = (top, inset = 0.05, s = 0.045) => {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.body.push(boxGeo(s, top, s, sx * (W / 2 - inset), top / 2, sz * (D / 2 - inset)));
   };
@@ -200,12 +223,258 @@ function furnitureParts(type, W, D, H) {
       break;
     case 'plant': {
       const r = Math.min(W, D) / 2;
-      p.body.push(cylGeo(r * 0.55, r * 0.42, Math.min(0.32, H * 0.3), 0, Math.min(0.32, H * 0.3) / 2, 0, 12));
-      const leafH = H - Math.min(0.32, H * 0.3);
+      const ph = Math.min(0.32, H * 0.3);
+      pot(r * 0.55, ph);
+      const leafH = H - ph;
       const leaf = new THREE.IcosahedronGeometry(r, 1);
       leaf.scale(1, leafH / (2 * r), 1);
       leaf.translate(0, H - leafH / 2, 0);
       p.soft.push(leaf);
+      break;
+    }
+    case 'dragon_tree': {
+      // Drachenbaum: mehrere dünne Stämme mit Schöpfen aus schmalen, spitzen Blättern
+      const pr = Math.min(W, D) * 0.3;
+      const ph = Math.min(0.38, H * 0.22);
+      pot(pr, ph, POT_GREY);
+      const stems = [
+        [0.0, 0.0, 0.97],
+        [0.06, 0.05, 0.78],
+        [-0.06, 0.04, 0.62],
+      ];
+      for (const [sx, sz, f] of stems) {
+        const top = H * f - 0.22;
+        extra(cylGeo(0.024, 0.032, top - ph + 0.02, sx, (top + ph) / 2, sz, 8), WOOD);
+        for (let i = 0; i < 14; i++) {
+          const tilt = 30 + (i % 3) * 18;
+          p.soft.push(pose(blade(0.028, 0.34), { rz: tilt, ry: i * (360 / 14) + f * 40, x: sx, y: top, z: sz }));
+        }
+      }
+      break;
+    }
+    case 'monstera': {
+      // Monstera: große, flache, herzförmige Blätter an langen Stielen
+      const ph = 0.32;
+      pot(Math.min(W, D) * 0.24, ph);
+      const leaves = 7;
+      for (let i = 0; i < leaves; i++) {
+        const ang = i * (360 / leaves) + 15;
+        const lh = ph + 0.25 + ((i * 37) % 5) * ((H - ph - 0.35) / 5);
+        const rad = 0.12 + ((i * 13) % 3) * 0.05;
+        const a = ang * DEG;
+        const lx = Math.sin(a) * rad;
+        const lz = Math.cos(a) * rad;
+        extra(pose(cylGeo(0.008, 0.01, lh - ph, 0, (lh - ph) / 2, 0, 6), { rz: -18, ry: ang, y: ph }), '#5f8f4e');
+        const size = Math.min(W, D) * 0.3;
+        const leaf = new THREE.SphereGeometry(1, 14, 6);
+        leaf.scale(size * 0.85, size * 0.08, size);
+        p.soft.push(pose(leaf, { rx: 28, ry: ang, x: lx * 1.6, y: lh, z: lz * 1.6 }));
+      }
+      break;
+    }
+    case 'palm': {
+      // Palme: schlanke Stämme, Wedel aus zwei abgeknickten Teilen
+      const ph = 0.38;
+      pot(Math.min(W, D) * 0.22, ph, POT_GREY);
+      for (const [sx, sz, f] of [[0, 0, 1], [0.05, -0.04, 0.85], [-0.05, 0.04, 0.72]]) {
+        const top = (H - 0.35) * f;
+        extra(cylGeo(0.018, 0.026, top - ph, sx, (top + ph) / 2, sz, 8), WOOD);
+        for (let i = 0; i < 8; i++) {
+          const ry = i * 45 + f * 25;
+          const L = 0.32;
+          p.soft.push(pose(blade(0.15, L, 0.006), { rz: 38, ry, x: sx, y: top, z: sz }));
+          // Spitze des inneren Teils: rotateZ(+38°) kippt +y nach -x, danach um ry gedreht
+          const a = ry * DEG;
+          const tx = -Math.sin(38 * DEG) * L * Math.cos(a);
+          const tz = Math.sin(38 * DEG) * L * Math.sin(a);
+          p.soft.push(pose(blade(0.11, 0.28, 0.006), { rz: 80, ry, x: sx + tx, y: top + Math.cos(38 * DEG) * L, z: sz + tz }));
+        }
+      }
+      break;
+    }
+    case 'snake_plant': {
+      // Bogenhanf: aufrechte, schmale Blätter
+      const ph = Math.min(0.24, H * 0.3);
+      pot(Math.min(W, D) * 0.4, ph);
+      for (let i = 0; i < 8; i++) {
+        const len = (H - ph) * (0.6 + ((i * 7) % 5) * 0.1);
+        const ang = i * 45;
+        const a = ang * DEG;
+        p.soft.push(pose(blade(0.055, len, 0.012), { rz: 4 + (i % 3) * 5, ry: ang, x: Math.sin(a) * 0.04, y: ph, z: Math.cos(a) * 0.04 }));
+      }
+      break;
+    }
+    case 'cactus': {
+      // Kaktus: Säule mit zwei Armen
+      const ph = Math.min(0.16, H * 0.25);
+      const r = Math.min(W, D) * 0.22;
+      pot(Math.min(W, D) * 0.4, ph);
+      const bodyLen = Math.max(0.1, H - ph - 2 * r);
+      p.soft.push(new THREE.CapsuleGeometry(r, bodyLen, 4, 12).translate(0, ph + r + bodyLen / 2, 0));
+      const armR = r * 0.6;
+      for (const [side, hy, len] of [[1, 0.45, 0.16], [-1, 0.6, 0.12]]) {
+        const y0 = ph + (H - ph) * hy;
+        p.soft.push(pose(new THREE.CapsuleGeometry(armR, 0.08, 4, 10), { rz: 90, x: side * (r + 0.05), y: y0 }));
+        p.soft.push(new THREE.CapsuleGeometry(armR, len, 4, 10).translate(side * (r + 0.12), y0 + len / 2 + armR * 0.3, 0));
+      }
+      break;
+    }
+    case 'table_plant': {
+      const ph = H * 0.42;
+      pot(Math.min(W, D) * 0.38, ph);
+      const leaf = new THREE.IcosahedronGeometry(Math.min(W, D) * 0.55, 1);
+      leaf.scale(1, (H - ph) / (Math.min(W, D) * 1.1), 1);
+      p.soft.push(leaf.translate(0, ph + (H - ph) / 2, 0));
+      break;
+    }
+    case 'vase': {
+      const r = Math.min(W, D) / 2;
+      const prof = [
+        [0.001, 0],
+        [r * 0.6, 0],
+        [r, H * 0.3],
+        [r * 0.85, H * 0.55],
+        [r * 0.45, H * 0.82],
+        [r * 0.55, H * 0.9],
+      ].map(([x, y]) => new THREE.Vector2(x, y));
+      p.body.push(new THREE.LatheGeometry(prof, 20));
+      for (const [dx, dz, hh, c] of [[0, 0, 0.32, '#f7768e'], [0.03, 0.02, 0.26, '#e0af68'], [-0.03, -0.01, 0.29, '#bb9af7']]) {
+        extra(cylGeo(0.004, 0.004, hh, dx, H * 0.9 + hh / 2 - 0.04, dz, 5), '#5f8f4e');
+        extra(new THREE.IcosahedronGeometry(0.035, 0).translate(dx, H * 0.9 + hh - 0.04, dz), c);
+      }
+      break;
+    }
+    case 'picture':
+      extra(boxGeo(W, H, D, 0, H / 2, 0), '#1f2335');
+      p.soft.push(boxGeo(W - 0.07, H - 0.07, 0.004, 0, H / 2, D / 2 + 0.002));
+      extra(pose(boxGeo(W * 0.5, 0.05, 0.004), { rz: 28, x: W * 0.05, y: H * 0.45, z: D / 2 + 0.005 }), '#e0af68');
+      extra(new THREE.CircleGeometry(Math.min(W, H) * 0.12, 20).translate(-W * 0.2, H * 0.65, D / 2 + 0.005), '#f7768e');
+      break;
+    case 'wall_mirror':
+      p.body.push(boxGeo(W, H, D, 0, H / 2, 0));
+      extra(boxGeo(W - 0.05, H - 0.05, 0.004, 0, H / 2, D / 2 + 0.002), '#dfe7ff', 'mirror');
+      break;
+    case 'aquarium': {
+      const cab = Math.min(0.75, H * 0.6);
+      const th = H - cab;
+      p.body.push(boxGeo(W, cab, D, 0, cab / 2, 0));
+      p.glass.push(boxGeo(W, th, D, 0, cab + th / 2, 0));
+      extra(boxGeo(W - 0.03, th * 0.82, D - 0.03, 0, cab + (th * 0.82) / 2 + 0.01, 0), '#2ac3de', 'water');
+      extra(boxGeo(W - 0.03, 0.04, D - 0.03, 0, cab + 0.03, 0), '#c49a6c');
+      extra(boxGeo(W, 0.03, D, 0, H - 0.015, 0), '#1f2335');
+      for (let i = 0; i < 6; i++) {
+        p.soft.push(pose(blade(0.03, th * (0.35 + (i % 3) * 0.15), 0.006), { rz: (i % 2 ? 1 : -1) * 6, x: -W / 2 + 0.12 + i * ((W - 0.24) / 5), y: cab + 0.05, z: -D / 4 + (i % 2) * 0.08 }));
+      }
+      // ein paar Fische
+      for (const [fx, fy, c] of [[-0.2, 0.55, '#ff9e64'], [0.15, 0.4, '#e0af68'], [0.3, 0.65, '#f7768e']]) {
+        extra(new THREE.SphereGeometry(0.03, 8, 6).scale(1.6, 1, 0.6).translate(fx * W, cab + th * fy, 0.02), c);
+      }
+      break;
+    }
+    case 'dartboard': {
+      const r = Math.min(W, H) / 2;
+      const cy = H / 2;
+      disc(r, D, 0, cy, 0, '#1a1b26');
+      const z0 = D / 2;
+      disc(r * 0.78, 0.004, 0, cy, z0 + 0.002, '#e0443e');
+      disc(r * 0.72, 0.004, 0, cy, z0 + 0.004, '#efe3c6');
+      disc(r * 0.5, 0.004, 0, cy, z0 + 0.006, '#2e8b57');
+      disc(r * 0.44, 0.004, 0, cy, z0 + 0.008, '#1a1b26');
+      disc(r * 0.4, 0.004, 0, cy, z0 + 0.01, '#efe3c6');
+      disc(r * 0.1, 0.004, 0, cy, z0 + 0.012, '#2e8b57');
+      disc(r * 0.045, 0.004, 0, cy, z0 + 0.014, '#e0443e');
+      break;
+    }
+    case 'dog_bed': {
+      const base = cylGeo(1, 1, H * 0.35, 0, H * 0.175, 0, 28);
+      base.scale(W / 2, 1, D / 2);
+      p.body.push(base);
+      const rim = new THREE.TorusGeometry(1, 0.17, 10, 32);
+      rim.rotateX(Math.PI / 2);
+      rim.scale((W / 2) * 0.86, H * 1.9, (D / 2) * 0.86);
+      rim.translate(0, H * 0.6, 0);
+      p.body.push(rim);
+      const cushion = cylGeo(1, 1, 0.06, 0, H * 0.38, 0, 24);
+      cushion.scale(W * 0.36, 1, D * 0.34);
+      p.soft.push(cushion);
+      break;
+    }
+    case 'monitor': {
+      const panelH = H * 0.7;
+      p.body.push(boxGeo(W * 0.38, 0.018, D * 0.85, 0, 0.009, 0));
+      p.body.push(boxGeo(0.045, H * 0.45, 0.03, 0, H * 0.225, -D * 0.18));
+      p.body.push(boxGeo(W, panelH, 0.03, 0, H - panelH / 2, -D * 0.12));
+      p.screen = new THREE.PlaneGeometry(W - 0.02, panelH - 0.02).translate(0, H - panelH / 2, -D * 0.12 + 0.016);
+      break;
+    }
+    case 'printer3d': {
+      p.body.push(boxGeo(W, 0.07, D, 0, 0.035, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.body.push(boxGeo(0.03, H - 0.07, 0.03, sx * (W / 2 - 0.015), (H + 0.07) / 2, sz * (D / 2 - 0.015)));
+      p.body.push(boxGeo(W, 0.04, D, 0, H - 0.02, 0));
+      p.glass.push(boxGeo(W - 0.04, H - 0.12, 0.004, 0, (H + 0.02) / 2, D / 2 - 0.01));
+      extra(boxGeo(W * 0.75, 0.012, D * 0.75, 0, 0.13, 0), '#1a1b26');
+      extra(cylGeo(0.006, 0.006, W - 0.06, 0, 0, 0, 6).rotateZ(Math.PI / 2).translate(0, H * 0.62, 0), '#c0caf5');
+      extra(boxGeo(0.07, 0.07, 0.07, W * 0.08, H * 0.62 - 0.02, 0), '#ff9e64');
+      extra(boxGeo(0.06, 0.05, 0.06, -W * 0.05, 0.16, 0.02), '#9ece6a');
+      extra(pose(cylGeo(0.09, 0.09, 0.07, 0, 0, 0, 20), { rz: 90, x: W / 2 + 0.04, y: H * 0.62, z: -D * 0.15 }), '#9ece6a');
+      break;
+    }
+    case 'gas_grill': {
+      const cw = W * 0.62;
+      p.body.push(boxGeo(cw, 0.62, D * 0.9, 0, 0.36, 0));
+      for (const sx of [-1, 1]) {
+        extra(boxGeo(W * 0.18, 0.025, D * 0.8, sx * (cw / 2 + W * 0.09), 0.86, 0), '#5b6577');
+        extra(pose(cylGeo(0.05, 0.05, 0.03, 0, 0, 0, 14), { rz: 90, x: sx * (cw / 2 - 0.06), y: 0.05, z: D * 0.35 }), '#1a1b26');
+      }
+      p.body.push(boxGeo(cw, 0.18, D, 0, 0.76, 0));
+      const lid = new THREE.CylinderGeometry(D / 2, D / 2, cw, 20, 1, false, 0, Math.PI);
+      lid.rotateZ(Math.PI / 2);
+      lid.translate(0, 0.85, 0);
+      extra(lid, '#3b4261');
+      extra(pose(cylGeo(0.012, 0.012, cw * 0.7, 0, 0, 0, 8), { rz: 90, y: 0.85 + D * 0.3, z: D / 2 + 0.03 }), '#c0caf5');
+      for (let i = 0; i < 3; i++) extra(pose(cylGeo(0.018, 0.018, 0.02, 0, 0, 0, 10), { rx: 90, x: -cw * 0.25 + i * cw * 0.25, y: 0.72, z: D / 2 + 0.005 }), '#c0caf5');
+      break;
+    }
+    case 'office_chair': {
+      for (let i = 0; i < 5; i++) {
+        p.body.push(pose(boxGeo(W * 0.48, 0.03, 0.045, W * 0.24, 0.06, 0), { ry: i * 72 }));
+        extra(new THREE.SphereGeometry(0.025, 8, 6).translate(0, 0.025, 0).applyMatrix4(new THREE.Matrix4().makeRotationY(i * 72 * DEG).multiply(new THREE.Matrix4().makeTranslation(W * 0.46, 0, 0))), '#1a1b26');
+      }
+      extra(cylGeo(0.025, 0.025, 0.36, 0, 0.26, 0, 10), '#8a90a2');
+      p.soft.push(boxGeo(W * 0.8, 0.08, D * 0.78, 0, 0.48, 0.02));
+      p.soft.push(boxGeo(W * 0.74, H - 0.62, 0.07, 0, 0.6 + (H - 0.62) / 2, -D * 0.36));
+      for (const sx of [-1, 1]) p.body.push(boxGeo(0.05, 0.03, D * 0.45, sx * W * 0.42, 0.68, 0.02));
+      break;
+    }
+    case 'washer': {
+      p.body.push(boxGeo(W, H, D, 0, H / 2, 0));
+      disc(Math.min(W, H) * 0.3, 0.02, 0, H * 0.46, D / 2 + 0.005, '#c0caf5');
+      disc(Math.min(W, H) * 0.24, 0.022, 0, H * 0.46, D / 2 + 0.008, '#2a2f45', 'glass');
+      extra(boxGeo(W - 0.04, 0.1, 0.005, 0, H - 0.07, D / 2 + 0.003), '#5b6577');
+      break;
+    }
+    case 'nightstand':
+    case 'dresser': {
+      p.body.push(boxGeo(W, H - 0.06, D, 0, 0.06 + (H - 0.06) / 2, 0));
+      legs(0.06, 0.05, 0.03);
+      const n = type === 'dresser' ? 3 : 1;
+      for (let i = 0; i < n; i++) {
+        const yy = 0.06 + ((i + 0.5) * (H - 0.06)) / n;
+        p.soft.push(boxGeo(W * 0.25, 0.015, 0.01, 0, yy, D / 2 + 0.005));
+        if (i > 0) p.soft.push(boxGeo(W - 0.04, 0.004, 0.006, 0, 0.06 + (i * (H - 0.06)) / n, D / 2 + 0.003));
+      }
+      break;
+    }
+    case 'kitchen_wall':
+      p.body.push(boxGeo(W, H, D, 0, H / 2, 0));
+      for (let x = -W / 2 + 0.6; x < W / 2 - 0.05; x += 0.6) p.soft.push(boxGeo(0.006, H - 0.04, 0.006, x, H / 2, D / 2 + 0.003));
+      break;
+    case 'side_table':
+    case 'round_table': {
+      const r = Math.min(W, D) / 2;
+      p.body.push(cylGeo(r, r, 0.035, 0, H - 0.0175, 0, 32));
+      p.body.push(cylGeo(0.035, 0.045, H - 0.035, 0, (H - 0.035) / 2, 0, 12));
+      p.body.push(cylGeo(r * 0.45, r * 0.5, 0.025, 0, 0.0125, 0, 24));
       break;
     }
     case 'rug':
@@ -666,6 +935,16 @@ export class Scene3D {
     };
   }
 
+  _extraMat(color, kind) {
+    const neon = this.theme.furnitureMode === 'neon';
+    if (kind === 'glass') return this._glassMat();
+    if (kind === 'mirror') return new THREE.MeshStandardMaterial({ color: col(color), metalness: 0.25, roughness: 0.15, emissive: col('#7aa2f7'), emissiveIntensity: neon ? 0.22 : 0.08 });
+    if (kind === 'water') {
+      return new THREE.MeshStandardMaterial({ color: col(color), transparent: true, opacity: 0.45, roughness: 0.1, emissive: col(color), emissiveIntensity: neon ? 0.25 : 0.08, depthWrite: false });
+    }
+    return new THREE.MeshStandardMaterial({ color: neon ? lerpHex(this.theme.floor, color, 0.82) : col(color), roughness: 0.75, vertexColors: true });
+  }
+
   _glassMat() {
     return new THREE.MeshStandardMaterial({
       color: this.theme.glass,
@@ -705,6 +984,14 @@ export class Scene3D {
       this._addParts(group, parts.body, mats.body, mats.edge, pick);
       this._addParts(group, parts.soft, mats.soft, mats.softEdge, pick);
       if (parts.glass.length) this._addParts(group, parts.glass, this._glassMat(), null, pick);
+      // Teile mit eigener Farbe (Töpfe, Stämme, Wasser, Spiegel …) nach Farbe/Art gebündelt
+      const byKey = new Map();
+      for (const e of parts.extra) {
+        const key = `${e.kind}|${e.color}`;
+        if (!byKey.has(key)) byKey.set(key, { ...e, geos: [] });
+        byKey.get(key).geos.push(e.geo);
+      }
+      for (const e of byKey.values()) this._addParts(group, e.geos, this._extraMat(e.color, e.kind), null, pick);
       if (parts.screen) {
         const smat = new THREE.MeshStandardMaterial({ color: 0x0b0c12, emissive: 0x000000, roughness: 0.3 });
         const screen = new THREE.Mesh(parts.screen, smat);

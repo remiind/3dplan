@@ -2,6 +2,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { baseStyles, installFonts } from './theme.js';
 import { icon } from './icons.js';
+import { onThumbnails, requestThumbnails, thumbnail } from './thumbnails.js';
 import {
   CATALOG,
   CATEGORIES,
@@ -67,6 +68,9 @@ export class Plan3DPanel extends LitElement {
     _menu: { state: true },
     _loading: { state: true },
     _error: { state: true },
+    _libCat: { state: true },
+    _libQuery: { state: true },
+    _thumbRev: { state: true },
   };
 
   constructor() {
@@ -100,11 +104,13 @@ export class Plan3DPanel extends LitElement {
     super.connectedCallback();
     installFonts();
     window.addEventListener('keydown', this._onKey);
+    this._offThumbs = onThumbnails(() => (this._thumbRev = (this._thumbRev || 0) + 1));
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener('keydown', this._onKey);
+    this._offThumbs?.();
     this._unsub?.then?.((u) => u?.());
     this._unsub = null;
     if (this._saveState === 'dirty') this._save();
@@ -758,6 +764,45 @@ export class Plan3DPanel extends LitElement {
     }
   }
 
+  _renderLibrary() {
+    const theme = this._plan?.settings?.theme || 'neon';
+    const q = (this._libQuery || '').trim().toLowerCase();
+    const open = this._libCat ?? 'living';
+    const tile = (c) => {
+      const src = thumbnail(c.type, theme);
+      return html`<button class="libitem ${this._tool === 'place' && this._placeType === c.type ? 'on' : ''}"
+        title="${c.label} – ${c.w}×${c.d}×${c.h} m" @click=${() => this._setTool('place', c.type)}>
+        <span class="thumb">${src ? html`<img src=${src} alt="" draggable="false" />` : html`<span class="sw" style="background:${c.color}"></span>`}</span>
+        <span class="lbl">${c.label}</span>
+      </button>`;
+    };
+    let body;
+    if (q) {
+      const hits = CATALOG.filter((c) => c.label.toLowerCase().includes(q) || c.type.includes(q));
+      requestThumbnails(hits.map((c) => c.type), theme);
+      body = hits.length
+        ? html`<div class="lib">${hits.map(tile)}</div>`
+        : html`<div class="muted small">Nichts gefunden.</div>`;
+    } else {
+      const items = CATALOG.filter((c) => c.cats.includes(open));
+      requestThumbnails(items.map((c) => c.type), theme);
+      body = CATEGORIES.map((cat) => {
+        const n = CATALOG.filter((c) => c.cats.includes(cat.id)).length;
+        const isOpen = cat.id === open;
+        return html`<button class="cat ${isOpen ? 'open' : ''}" @click=${() => (this._libCat = isOpen ? '' : cat.id)}>
+            <span class="chev">${isOpen ? '▾' : '▸'}</span>${cat.label}<span class="count">${n}</span>
+          </button>
+          ${isOpen ? html`<div class="lib">${items.map(tile)}</div>` : nothing}`;
+      });
+    }
+    return html`<section class="library">
+      <h4>Bibliothek</h4>
+      <input class="libsearch" type="search" placeholder="Suchen … (z. B. Pflanze)" .value=${this._libQuery || ''}
+        @input=${(e) => (this._libQuery = e.target.value)} />
+      ${body}
+    </section>`;
+  }
+
   _renderLeft() {
     const tools = [
       ['select', 'Auswählen', 'select', 'V'],
@@ -778,20 +823,7 @@ export class Plan3DPanel extends LitElement {
             )}
           </div>
         </section>
-        <section>
-          <h4>Bibliothek</h4>
-          ${CATEGORIES.map(
-            (cat) => html`<div class="cat">${cat.label}</div>
-              <div class="lib">
-                ${CATALOG.filter((c) => c.cat === cat.id).map(
-                  (c) => html`<button class="libitem ${this._tool === 'place' && this._placeType === c.type ? 'on' : ''}"
-                    title="${c.label} – ${c.w}×${c.d}×${c.h} m" @click=${() => this._setTool('place', c.type)}>
-                    <span class="sw" style="background:${c.color}"></span>${c.label}
-                  </button>`,
-                )}
-              </div>`,
-          )}
-        </section>
+        ${this._renderLibrary()}
         <section>
           <h4>Struktur <span class="muted">${f.rooms.length} Räume · ${f.items.length} Objekte</span></h4>
           <div class="tree">
@@ -954,7 +986,13 @@ export class Plan3DPanel extends LitElement {
             else if (n.z !== undefined) it.z = n.z;
             this._changed();
           }}>
-            ${sameKind.map((x) => html`<option value=${x.type} ?selected=${x.type === it.type}>${x.label}</option>`)}
+            ${it.kind === 'furniture'
+              ? CATEGORIES.filter((g) => sameKind.some((x) => x.cats[0] === g.id)).map(
+                  (g) => html`<optgroup label=${g.label}>
+                    ${sameKind.filter((x) => x.cats[0] === g.id).map((x) => html`<option value=${x.type} ?selected=${x.type === it.type}>${x.label}</option>`)}
+                  </optgroup>`,
+                )
+              : sameKind.map((x) => html`<option value=${x.type} ?selected=${x.type === it.type}>${x.label}</option>`)}
           </select>
         </label>
         ${this._entity(it.kind === 'light' ? 'Licht-Entität' : it.kind === 'window' || it.kind === 'door' ? 'Kontakt (offen = an)' : 'Entität', it, 'entity', ENTITY_DOMAINS[it.kind])}
@@ -1235,7 +1273,7 @@ export class Plan3DPanel extends LitElement {
         position: relative;
       }
       aside {
-        width: 250px;
+        width: 272px;
         flex: none;
         overflow: auto;
         background: var(--p3d-panel);
@@ -1322,32 +1360,106 @@ export class Plan3DPanel extends LitElement {
         border-color: var(--p3d-accent);
         color: var(--p3d-accent);
       }
+      .libsearch {
+        width: 100%;
+        box-sizing: border-box;
+        background: var(--p3d-panel-2);
+        border: 1px solid var(--p3d-border);
+        border-radius: var(--p3d-radius);
+        color: var(--p3d-text);
+        font: inherit;
+        font-size: 11.5px;
+        padding: 6px 8px;
+        outline: none;
+      }
+      .libsearch:focus {
+        border-color: var(--p3d-accent);
+      }
       .cat {
-        font-size: 10.5px;
-        color: var(--p3d-muted);
-        margin-top: 2px;
-      }
-      .lib {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 4px;
-      }
-      .libitem {
         display: flex;
         align-items: center;
         gap: 6px;
+        width: 100%;
+        border: none;
+        background: none;
+        color: var(--p3d-muted);
+        font: inherit;
+        font-size: 11.5px;
+        padding: 5px 4px;
+        border-radius: 5px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .cat:hover {
+        background: var(--p3d-hover);
+        color: var(--p3d-text);
+      }
+      .cat.open {
+        color: var(--p3d-accent);
+      }
+      .cat .chev {
+        width: 10px;
+        font-size: 10px;
+      }
+      .cat .count {
+        margin-left: auto;
+        font-size: 10px;
+        color: var(--p3d-dim);
+        border: 1px solid var(--p3d-border);
+        border-radius: 8px;
+        padding: 0 6px;
+      }
+      .lib {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
+        margin: 2px 0 6px;
+      }
+      .libitem {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
         border: 1px solid var(--p3d-border);
         background: var(--p3d-panel-2);
+        border-radius: 7px;
+        padding: 4px 3px 5px;
+        font-size: 10px;
+        line-height: 1.2;
+        text-align: center;
+        overflow: hidden;
+        cursor: pointer;
+        transition: border-color 0.12s, background 0.12s, transform 0.12s;
+      }
+      .libitem .thumb {
+        width: 100%;
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
         border-radius: 5px;
-        padding: 5px 6px;
-        font-size: 11px;
-        text-align: left;
+        background: radial-gradient(circle at 50% 60%, rgba(122, 162, 247, 0.1), transparent 70%);
+      }
+      .libitem .thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        pointer-events: none;
+      }
+      .libitem .thumb .sw {
+        width: 40%;
+        height: 40%;
+        border-radius: 6px;
+        opacity: 0.6;
+      }
+      .libitem .lbl {
+        width: 100%;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
       }
       .libitem:hover {
         border-color: var(--p3d-accent);
+        transform: translateY(-1px);
       }
       .libitem.on {
         background: var(--p3d-accent-soft);

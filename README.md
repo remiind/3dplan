@@ -8,7 +8,10 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 
 - **Editor** im Seitenleisten-Panel: Räume als Rechteck oder Polygon zeichnen, Eckpunkte ziehen, neue Punkte auf Kanten einfügen, Raster und Einrasten an Ecken anderer Räume, Maße der Wände direkt am Raum.
 - **Grundriss-Import**: PNG, JPG, WebP oder SVG hochladen, Maßstab über eine bekannte Strecke kalibrieren, Deckkraft, Versatz und Drehung einstellen.
-- **Bibliothek**: die wichtigsten Möbel (Sofa, Sessel, Betten, Tische, Stuhl, Schreibtisch, Schrank, Regal, Lowboard, Fernseher, Küchenzeile, Kühlschrank, Badewanne, Dusche, WC, Waschbecken, Pflanze, Teppich, Quader), Lampen (Decke, Pendel, Spot, Steh- und Tischlampe, LED-Strip, Akzentlicht), Fenster, Balkontür, Türen (Innentür, Durchgang, Haustür, Terrassentür) sowie Präsenz-, Bewegungs- und Temperatursensoren.
+- **Bibliothek** mit Vorschaubild für jedes Objekt (aus denselben 3D-Modellen gerendert), Suche und Kategorien: Wohnzimmer, Schlafzimmer, Küche, Tische, Schränke, Büro, Bad, Dekoration, Lampen, Fenster & Türen, Sensoren. Ein Objekt kann in mehreren Kategorien stehen.
+  - Möbel: Sofa, Sessel, Fernseher, Aquarium, Dartscheibe, Hundekörbchen, Teppich, Doppel-/Einzelbett, Nachttisch, Kommode, Kleiderschrank, Wandspiegel, Küchenzeile, Hängeschrank, Kühlschrank, Gasgrill, Esstisch, runder Tisch, Couchtisch, Beistelltisch, Schreibtisch, Stuhl, Regal, Lowboard, Quader, Bürostuhl, Bildschirm, 3D-Drucker, Badewanne, Dusche, WC, Waschbecken, Waschmaschine
+  - Pflanzen und Deko: Zimmerpflanze, Drachenbaum, Monstera, Palme, Bogenhanf, Kaktus, Tischpflanze, Vase, Wandbild
+  - Lampen (Decke, Pendel, Spot, Steh- und Tischlampe, LED-Strip, Akzentlicht), Fenster, Balkontür, Türen (Innentür, Durchgang, Haustür, Terrassentür) sowie Präsenz-, Bewegungs- und Temperatursensoren.
 - **Türen**: Innentüren und Durchgänge sind in 3D nur eine Öffnung in der Wand, damit der Blick frei bleibt. Haus- und Terrassentüren werden mit Türblatt angezeigt und gehen bei Kontakt auf.
 - **Rollos**: Ein Raum kann ein Rollo (`cover`) haben. Es fährt an allen Fenstern des Raums entsprechend der Position herunter. Einzelne Fenster können ein eigenes Rollo bekommen.
 - **Maße für alles**: Breite, Tiefe, Höhe, Höhe im Raum (Unterkante über dem Boden bzw. Brüstungshöhe), Position und Drehung, per Ziehen (Griffe zum Drehen und Skalieren) oder als Zahl.
@@ -31,6 +34,8 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 | ![Editor](docs/editor.jpg) | ![Live](docs/live.jpg) |
 
 ![Split-Ansicht](docs/split.jpg)
+
+![Bibliothek](docs/bibliothek.jpg)
 
 ## Installation (HACS)
 
