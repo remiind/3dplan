@@ -186,6 +186,16 @@ export function newPlan(name = 'Wohnung') {
   };
 }
 
+/** Raumarten. Außenbereiche bekommen keine Wände (Balkon: Geländer an den freien Kanten). */
+export const ROOM_KINDS = [
+  { id: 'room', label: 'Raum' },
+  { id: 'terrace', label: 'Terrasse', outdoor: true, floor: '#a07850' },
+  { id: 'balcony', label: 'Balkon', outdoor: true, floor: '#8a90a2', railing: true },
+  { id: 'garden', label: 'Garten / Rasen', outdoor: true, floor: '#5f8f4e' },
+];
+export const roomKind = (room) => ROOM_KINDS.find((k) => k.id === room?.kind) || ROOM_KINDS[0];
+export const isOutdoor = (room) => !!roomKind(room).outdoor;
+
 export function newRoom(points, name = 'Raum', color = null) {
   return {
     id: uid('room'),
@@ -195,6 +205,7 @@ export function newRoom(points, name = 'Raum', color = null) {
     area_id: null,
     presence: null,
     cover: null,
+    kind: 'room',
   };
 }
 
@@ -242,6 +253,7 @@ export function normalizePlan(plan) {
       r.id ||= uid('room');
       r.name ??= 'Raum';
       r.color ||= DEFAULT_ACCENT;
+      if (!ROOM_KINDS.some((k) => k.id === r.kind)) r.kind = 'room';
     }
     for (const it of f.items) {
       const c = catalogEntry(it.type);
@@ -328,9 +340,10 @@ export function projectToSegment(p, a, b) {
  * Leitet die Wände aus den Raumkanten ab. Kollineare, überlappende Kanten
  * benachbarter Räume werden zu einer Wand zusammengeführt (kein Z-Fighting).
  */
-export function deriveWalls(floor) {
+// Kanten der Räume nach Geraden gruppiert (kanonische Richtung + Abstand vom Ursprung)
+function edgeLines(rooms) {
   const lines = new Map();
-  for (const room of floor.rooms) {
+  for (const room of rooms) {
     const pts = room.points;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i];
@@ -354,26 +367,59 @@ export function deriveWalls(floor) {
       lines.get(key).spans.push([Math.min(t1, t2), Math.max(t1, t2)]);
     }
   }
+  return lines;
+}
+
+function mergeSpans(spans) {
+  const sorted = [...spans].sort((s1, s2) => s1[0] - s2[0]);
+  const merged = [];
+  for (const s of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && s[0] <= last[1] + 0.01) last[1] = Math.max(last[1], s[1]);
+    else merged.push([...s]);
+  }
+  return merged;
+}
+
+const spanToSegment = (dir, offset, [t1, t2]) => {
+  const n = [-dir[1], dir[0]];
+  return {
+    a: [t1 * dir[0] + offset * n[0], t1 * dir[1] + offset * n[1]],
+    b: [t2 * dir[0] + offset * n[0], t2 * dir[1] + offset * n[1]],
+    dir,
+  };
+};
+
+/** Wände aus den Kanten der Innenräume (Außenbereiche wie Terrasse/Balkon/Garten haben keine Wände). */
+export function deriveWalls(floor) {
+  const lines = edgeLines(floor.rooms.filter((r) => !isOutdoor(r)));
   const walls = [];
   for (const { dir, offset, spans } of lines.values()) {
-    spans.sort((s1, s2) => s1[0] - s2[0]);
-    const merged = [];
-    for (const s of spans) {
-      const last = merged[merged.length - 1];
-      if (last && s[0] <= last[1] + 0.01) last[1] = Math.max(last[1], s[1]);
-      else merged.push([...s]);
-    }
-    // Punkt auf der Linie: p = t*dir + offset*normal, normal = (-dy, dx)
-    const n = [-dir[1], dir[0]];
-    for (const [t1, t2] of merged) {
-      walls.push({
-        a: [t1 * dir[0] + offset * n[0], t1 * dir[1] + offset * n[1]],
-        b: [t2 * dir[0] + offset * n[0], t2 * dir[1] + offset * n[1]],
-        dir,
-      });
-    }
+    for (const span of mergeSpans(spans)) walls.push(spanToSegment(dir, offset, span));
   }
   return walls;
+}
+
+/** Geländer der Balkone: deren Kanten, soweit dort keine Wand eines Innenraums steht. */
+export function deriveRailings(floor) {
+  const balconies = floor.rooms.filter((r) => roomKind(r).railing);
+  if (!balconies.length) return [];
+  const walls = edgeLines(floor.rooms.filter((r) => !isOutdoor(r)));
+  const res = [];
+  for (const [key, { dir, offset, spans }] of edgeLines(balconies)) {
+    const covered = walls.has(key) ? mergeSpans(walls.get(key).spans) : [];
+    for (const [s1, s2] of mergeSpans(spans)) {
+      // freie Teilstücke = Kante minus Wandstücke
+      let cur = s1;
+      for (const [c1, c2] of covered) {
+        if (c2 <= cur || c1 >= s2) continue;
+        if (c1 > cur + 0.05) res.push(spanToSegment(dir, offset, [cur, c1]));
+        cur = Math.max(cur, c2);
+      }
+      if (s2 > cur + 0.05) res.push(spanToSegment(dir, offset, [cur, s2]));
+    }
+  }
+  return res;
 }
 
 /** Öffnungen (Fenster/Türen), die in einer Wand sitzen, als Intervalle entlang der Wand. */

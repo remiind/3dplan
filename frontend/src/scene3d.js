@@ -8,7 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { VISIBLE_DOORS, catalogEntry, centroid, deriveWalls, openingsOnWall, pointInPolygon, projectToSegment, roomAt, viewBounds, windowCover } from './model.js';
+import { VISIBLE_DOORS, catalogEntry, centroid, deriveRailings, deriveWalls, roomKind, openingsOnWall, pointInPolygon, projectToSegment, roomAt, viewBounds, windowCover } from './model.js';
 import { coverClosed, domainOf, formatState, glowActive, isActive, isUnavailable, lightInfo, hexToRgb } from './ha.js';
 import { SCENE_THEMES } from './theme.js';
 
@@ -54,6 +54,73 @@ function floorGradient() {
   floorTexture = new THREE.CanvasTexture(c);
   floorTexture.colorSpace = THREE.SRGBColorSpace;
   return floorTexture;
+}
+
+// Oberflächen der Außenbereiche (Graustufen, eingefärbt über die Materialfarbe; Kachel = 2 m)
+const outdoorTextures = {};
+function outdoorTexture(kind) {
+  if (outdoorTextures[kind]) return outdoorTextures[kind];
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d');
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  if (kind === 'terrace') {
+    // Holzdielen: 14 cm breit, versetzte Stöße, Maserung
+    const n = 14;
+    const ph = 512 / n;
+    for (let i = 0; i < n; i++) {
+      const y = i * ph;
+      let x = -rnd() * 300;
+      while (x < 512) {
+        const len = 180 + rnd() * 200;
+        const v = 175 + Math.round(rnd() * 50);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(x, y, len, ph);
+        g.strokeStyle = 'rgba(0,0,0,0.12)';
+        g.lineWidth = 1;
+        for (let k = 0; k < 4; k++) {
+          const gy = y + 3 + rnd() * (ph - 6);
+          g.beginPath();
+          g.moveTo(x, gy);
+          g.bezierCurveTo(x + len * 0.3, gy + rnd() * 3 - 1.5, x + len * 0.7, gy + rnd() * 3 - 1.5, x + len, gy);
+          g.stroke();
+        }
+        g.fillStyle = 'rgba(0,0,0,0.55)';
+        g.fillRect(x + len - 1.5, y, 1.5, ph);
+        x += len;
+      }
+      g.fillStyle = 'rgba(0,0,0,0.6)';
+      g.fillRect(0, y + ph - 2.5, 512, 2.5);
+    }
+  } else if (kind === 'garden') {
+    // Rasen: feines Rauschen mit hellen und dunklen Halmen
+    g.fillStyle = '#c8c8c8';
+    g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 9000; i++) {
+      const v = 150 + Math.round(rnd() * 105);
+      g.fillStyle = `rgba(${v},${v},${v},0.8)`;
+      g.fillRect(rnd() * 512, rnd() * 512, 1.5, 3 + rnd() * 4);
+    }
+  } else {
+    // Balkon: Platten 50 × 50 cm
+    g.fillStyle = '#d4d4d4';
+    g.fillRect(0, 0, 512, 512);
+    const t = 128;
+    for (let x = 0; x < 512; x += t) {
+      for (let y = 0; y < 512; y += t) {
+        const v = 190 + Math.round(rnd() * 40);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(x + 2, y + 2, t - 4, t - 4);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  outdoorTextures[kind] = tex;
+  return tex;
 }
 
 // Lichtschein am Boden: läuft weich ins Transparente aus (kein hartes Oval)
@@ -849,6 +916,7 @@ export class Scene3D {
       this.root.add(g);
       this._buildRooms(floor, g);
       this._buildWalls(floor, g);
+      this._buildRailings(floor, g);
       for (const it of floor.items) {
         const obj = this._buildItem(floor, it, pointLights < MAX_POINT_LIGHTS && !this.lowEnd);
         if (!obj) continue;
@@ -884,12 +952,25 @@ export class Scene3D {
         uv[i * 2] = (pos.getX(i) - minX) / w;
         uv[i * 2 + 1] = (pos.getY(i) - minY) / h;
       }
+      const kind = roomKind(room);
+      let base;
+      let mat;
+      if (kind.outdoor) {
+        // Außenbereich: Holz, Rasen oder Platten in Metern gekachelt (eine Textur = 2 m)
+        for (let i = 0; i < pos.count; i++) {
+          uv[i * 2] = pos.getX(i) / 2;
+          uv[i * 2 + 1] = pos.getY(i) / 2;
+        }
+        base = this.opts.theme === 'neon' ? lerpHex(t.floor, kind.floor, 0.55) : col(kind.floor);
+        mat = new THREE.MeshStandardMaterial({ color: base, map: outdoorTexture(kind.id), roughness: 0.95, metalness: 0, emissive: 0x000000 });
+      } else {
+        base = colored ? lerpHex(t.floor, room.color || '#7aa2f7', t.floorTint) : col(t.floor);
+        mat = new THREE.MeshStandardMaterial({ color: base, map: floorGradient(), roughness: 0.9, metalness: 0, emissive: 0x000000 });
+      }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      const base = colored ? lerpHex(t.floor, room.color || '#7aa2f7', t.floorTint) : col(t.floor);
-      const mat = new THREE.MeshStandardMaterial({ color: base, map: floorGradient(), roughness: 0.9, metalness: 0, emissive: 0x000000 });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = 0.002;
+      mesh.position.y = kind.outdoor ? 0.0005 : 0.002;
       mesh.userData.pick = { type: 'room', id: room.id, entity: room.presence || null };
       group.add(mesh);
 
@@ -917,6 +998,42 @@ export class Scene3D {
       this.dyn.rooms.push({ room, floor, mat, base, lights, label, center: c });
 
       if (room.presence) this.dyn.people.push(this._makePerson(group, c, room.color, room.presence, room.id));
+    }
+  }
+
+  /** Balkongeländer: Pfosten, Handlauf und Glasfüllung an den freien Balkonkanten. */
+  _buildRailings(floor, group) {
+    const rails = deriveRailings(floor);
+    if (!rails.length) return;
+    const H = 1.0;
+    const neon = this.theme.furnitureMode === 'neon';
+    const metal = new THREE.MeshStandardMaterial({ color: neon ? lerpHex(this.theme.floor, '#c0caf5', 0.55) : col('#8a90a2'), roughness: 0.4, metalness: 0.5 });
+    const metalGeos = [];
+    const glassGeos = [];
+    for (const r of rails) {
+      const len = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+      const ang = Math.atan2(r.b[1] - r.a[1], r.b[0] - r.a[0]);
+      const place = (geo, along, y) => {
+        geo.rotateY(-ang);
+        geo.translate(r.a[0] + Math.cos(ang) * along, y, r.a[1] + Math.sin(ang) * along);
+        return geo;
+      };
+      metalGeos.push(place(new THREE.BoxGeometry(len + 0.04, 0.045, 0.06), len / 2, H));
+      metalGeos.push(place(new THREE.BoxGeometry(len, 0.03, 0.04), len / 2, 0.08));
+      const n = Math.max(1, Math.round(len / 1.2));
+      for (let i = 0; i <= n; i++) metalGeos.push(place(new THREE.BoxGeometry(0.045, H, 0.045), (i * len) / n, H / 2));
+      glassGeos.push(place(new THREE.BoxGeometry(len - 0.06, H - 0.16, 0.012), len / 2, H / 2 + 0.03));
+    }
+    this._addParts(group, metalGeos, metal, null, null);
+    this._addParts(group, glassGeos, this._glassMat(), null, null);
+    if (this.theme.wallEdge !== undefined) {
+      const pts = [];
+      for (const r of rails) pts.push(new THREE.Vector3(r.a[0], H + 0.025, r.a[1]), new THREE.Vector3(r.b[0], H + 0.025, r.b[1]));
+      const lines = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: this.theme.wallEdge, transparent: true, opacity: (this.theme.wallEdgeOpacity ?? 0.7) * 0.8 }),
+      );
+      group.add(lines);
     }
   }
 

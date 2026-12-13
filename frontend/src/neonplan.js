@@ -128,11 +128,36 @@ export function convertNeonPlan(b, { name = 'NeonPlan', hass = null, backgrounds
         color: PALETTE[i % 8].value,
         area_id: r.area_id || null,
         presence: null,
+        kind: 'room',
       };
       rooms.set(r.id, room);
       floor.rooms.push(room);
       stats.rooms++;
     });
+
+    // Außenbereiche: Terrasse, Balkon und Rasen werden zu Räumen ohne Wände (nicht in `rooms`, damit
+    // Türen zur Terrasse weiter als Außentüren zählen); Wege, Beete, Zäune usw. gibt es (noch) nicht
+    const OUTDOOR_KIND = { terrace: 'terrace', balcony: 'balcony', lawn: 'garden' };
+    const OUTDOOR_NAME = { terrace: 'Terrasse', balcony: 'Balkon', garden: 'Garten' };
+    for (const o of nf.outdoor || []) {
+      const kind = OUTDOOR_KIND[o.type];
+      if (!kind) {
+        stats.skipped.push(`Außenbereich (${o.type})`);
+        continue;
+      }
+      if (!Array.isArray(o.points) || o.points.length < 3) continue;
+      floor.rooms.push({
+        id: safeId(o.id, 'room'),
+        name: o.name || OUTDOOR_NAME[kind],
+        points: o.points.map(([x, z]) => [round(num(x, 0)), round(num(z, 0))]),
+        color: kind === 'garden' ? '#9ece6a' : kind === 'terrace' ? '#e0af68' : '#7dcfff',
+        area_id: o.area_id || null,
+        presence: null,
+        cover: null,
+        kind,
+      });
+      stats.rooms++;
+    }
 
     // Fenster, Türen, Garagentore: sitzen auf einer Raumkante (edge) im Abstand offset (Mitte) vom Kantenanfang
     for (const o of nf.openings || []) {
@@ -154,7 +179,9 @@ export function convertNeonPlan(b, { name = 'NeonPlan', hass = null, backgrounds
       const sill = num(o.sill, 0);
       // Tür in einer Außenwand (Kante gehört zu keinem anderen Raum) = Haustür, sonst Innentür
       const exterior = !floorRoomsShareEdge(nf, rooms, room, a, bb);
-      const type = isWindow ? (sill < 0.15 ? 'window_tall' : 'window') : o.type === 'garage' || exterior ? 'front_door' : 'door';
+      // Außentür zu Terrasse oder Balkon = Terrassentür
+      const toOutdoor = exterior && floor.rooms.some((r) => (r.kind === 'terrace' || r.kind === 'balcony') && floorRoomsShareEdge(nf, new Map([[r.id, r]]), room, a, bb));
+      const type = isWindow ? (sill < 0.15 ? 'window_tall' : 'window') : o.type === 'garage' ? 'front_door' : toOutdoor ? 'patio_door' : exterior ? 'front_door' : 'door';
       const it = newItem(type, round(cx), round(cy), floor);
       it.rot = round(((rot % 360) + 360) % 360, 1);
       it.w = round(num(o.width, it.w));

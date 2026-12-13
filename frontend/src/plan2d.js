@@ -3,7 +3,9 @@ import { LitElement, html, svg, css, nothing } from 'lit';
 import {
   catalogEntry,
   centroid,
+  deriveRailings,
   deriveWalls,
+  roomKind,
   viewBounds,
   itemCorners,
   nearestWall,
@@ -533,6 +535,18 @@ export class Plan2D extends LitElement {
             ${this._grid * v.s >= 6 ? svg`<rect width=${v.s} height=${v.s} fill="url(#g-minor)" />` : nothing}
             <path d="M ${v.s} 0 L 0 0 0 ${v.s}" fill="none" stroke=${this.theme === 'day' ? '#c2c9d8' : '#252a3b'} stroke-width="1" />
           </pattern>
+          <pattern id="p-terrace" width="1.2" height="0.14" patternUnits="userSpaceOnUse">
+            <rect width="1.2" height="0.14" fill="#a07850" fill-opacity="0.22" />
+            <path d="M 0 0.139 H 1.2 M 0.75 0 V 0.14" stroke="#a07850" stroke-opacity="0.7" stroke-width="0.012" />
+          </pattern>
+          <pattern id="p-garden" width="0.3" height="0.3" patternUnits="userSpaceOnUse">
+            <rect width="0.3" height="0.3" fill="#5f8f4e" fill-opacity="0.2" />
+            <path d="M 0.05 0.12 l 0.02 -0.06 M 0.09 0.13 l -0.01 -0.07 M 0.2 0.27 l 0.02 -0.06 M 0.24 0.28 l -0.01 -0.07" stroke="#7fb55c" stroke-opacity="0.75" stroke-width="0.012" stroke-linecap="round" />
+          </pattern>
+          <pattern id="p-balcony" width="0.5" height="0.5" patternUnits="userSpaceOnUse">
+            <rect width="0.5" height="0.5" fill="#8a90a2" fill-opacity="0.15" />
+            <path d="M 0.5 0 V 0.5 H 0" fill="none" stroke="#8a90a2" stroke-opacity="0.55" stroke-width="0.012" />
+          </pattern>
           <radialGradient id="glow">
             <stop offset="0" stop-color="#fff" stop-opacity="1" />
             <stop offset="1" stop-color="#fff" stop-opacity="0" />
@@ -615,6 +629,17 @@ export class Plan2D extends LitElement {
   _renderRoom(r) {
     const pts = r.points.map((p) => p.join(',')).join(' ');
     const sel = this.selection?.type === 'room' && this.selection.id === r.id;
+    const kind = roomKind(r);
+    if (kind.outdoor) {
+      // Außenbereich: Muster (Holzdielen, Rasen, Platten), gestrichelter Rand statt Wand
+      const f = this.mode === 'live' ? this._roomFill(r) : null;
+      return svg`<g data-room=${r.id} style="cursor:${this.mode === 'edit' && this.tool === 'select' ? 'move' : 'default'}">
+        <polygon data-room=${r.id} points=${pts} fill="url(#p-${kind.id})" />
+        ${f && f.op > 0.09 ? svg`<polygon points=${pts} fill=${f.fill} fill-opacity=${f.op} style="pointer-events:none" />` : nothing}
+        <polygon points=${pts} fill="none" stroke=${sel ? r.color : kind.floor} stroke-opacity=${sel ? 1 : 0.8} stroke-width=${sel ? 2 : 1.2}
+          stroke-dasharray=${sel ? 'none' : '5 4'} vector-effect="non-scaling-stroke" style="pointer-events:none" />
+      </g>`;
+    }
     const f = this._roomFill(r);
     const stroke = this.mode === 'live' && !this.plan?.settings?.colored_floors ? '#3a4160' : r.color;
     return svg`<polygon data-room=${r.id} points=${pts} fill=${f.fill} fill-opacity=${f.op}
@@ -636,8 +661,11 @@ export class Plan2D extends LitElement {
   _renderWalls(floor) {
     const t = floor.wall_thickness;
     const color = this.theme === 'day' ? '#5b6577' : '#3a4160';
+    const rail = this.theme === 'day' ? '#8a90a2' : '#7dcfff';
     return svg`<g style="pointer-events:none">${deriveWalls(floor).map(
       (w) => svg`<line x1=${w.a[0]} y1=${w.a[1]} x2=${w.b[0]} y2=${w.b[1]} stroke=${color} stroke-width=${t} stroke-linecap="square" />`,
+    )}${deriveRailings(floor).map(
+      (w) => svg`<line x1=${w.a[0]} y1=${w.a[1]} x2=${w.b[0]} y2=${w.b[1]} stroke=${rail} stroke-opacity="0.75" stroke-width="0.05" stroke-linecap="square" />`,
     )}</g>`;
   }
 

@@ -6,6 +6,9 @@ import { onThumbnails, requestThumbnails, thumbnail } from './thumbnails.js';
 import {
   CATALOG,
   CATEGORIES,
+  ROOM_KINDS,
+  isOutdoor,
+  roomKind,
   ENTITY_DOMAINS,
   PALETTE,
   catalogEntry,
@@ -931,8 +934,19 @@ export class Plan3DPanel extends LitElement {
     const a = Math.abs(polygonArea(r.points));
     return html`
       <section>
-        <h4>Raum <span class="muted">${a.toFixed(2)} m² · ${r.points.length} Ecken</span></h4>
+        <h4>${roomKind(r).label} <span class="muted">${a.toFixed(2)} m² · ${r.points.length} Ecken</span></h4>
         ${this._text('Name', r, 'name')}
+        <label class="field"><span>Art</span>
+          <select @change=${(e) => {
+            const prev = roomKind(r);
+            r.kind = e.target.value;
+            // Standardnamen mitziehen (Raum → Terrasse usw.), eigene Namen bleiben
+            if (/^(Raum|Terrasse|Balkon|Garten)( \d+)?$/.test(r.name) || r.name === prev.label) r.name = roomKind(r).label.split(' /')[0];
+            this._changed();
+          }}>
+            ${ROOM_KINDS.map((k) => html`<option value=${k.id} ?selected=${roomKind(r).id === k.id}>${k.label}</option>`)}
+          </select></label>
+        ${isOutdoor(r) ? html`<div class="muted small">${roomKind(r).railing ? 'Außenbereich: keine Wände, an freien Kanten ein Geländer.' : 'Außenbereich: keine Wände. Die Wand zum Haus kommt vom angrenzenden Raum.'}</div>` : nothing}
         ${this._color('Farbe', r, 'color')}
         ${this._select('Home-Assistant-Bereich', r, 'area_id', [[null, '– kein Bereich –'], ...areas.map((x) => [x.area_id, x.name])])}
         <button class="btn wide" ?disabled=${!r.area_id} @click=${() => this._importAreaDevices(r)}>${icon('bulb', 15)} Geräte aus Bereich übernehmen</button>

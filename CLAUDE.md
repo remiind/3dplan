@@ -55,6 +55,13 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 - L-Couch `sofa_l` (Ecke rechts) / `sofa_l_left` (Ecke links): Ecksofa mit Lehne hinten und an der Eckseite, wie NeonPlans `sofa_l` (dort Ecke links → Import auf `sofa_l_left`).
 - Neue Möbeltypen brauchen: Katalog-Eintrag, Modell in `furnitureParts`, ggf. 2D-Symbol in `plan2d.js` (`_furnitureSymbol`) und Zuordnung in `neonplan.js` (`TYPE_MAP`).
 
+## Außenbereiche (0.7.0)
+
+- `room.kind`: `room` (Standard) | `terrace` | `balcony` | `garden` (`ROOM_KINDS`, `roomKind()`, `isOutdoor()` in `model.js`). Außenbereiche liefern keine Kanten an `deriveWalls` (gemeinsame Kante mit einem Innenraum bekommt ihre Wand von dort).
+- Balkon: `deriveRailings(floor)` = Balkonkanten minus Wandstücke der Innenräume auf derselben Geraden (gleiche Schlüssel wie `edgeLines`). 3D `_buildRailings`: Pfosten, Handlauf, Glasfüllung, 1,0 m hoch; 2D als dünne Linie.
+- Böden: Canvas-Texturen `outdoorTexture(kind)` (Dielen, Rasen, Platten) in Graustufen, Farbe aus `ROOM_KINDS[].floor`, UVs in Metern (Kachel = 2 m). 2D: SVG-Muster `p-terrace|p-garden|p-balcony` in Metern, gestrichelter Rand.
+- NeonPlan-Import: `outdoor[]` mit `type` terrace/balcony/lawn → Räume mit passender `kind` (nicht in der `rooms`-Map, damit Türen dorthin Außentüren bleiben).
+
 ## Stolpersteine (gelernt)
 
 - Panel-Höhe (0.3.1): HA gibt dem Custom-Panel keine feste Höhe, `height:100%` greift nicht. Ohne feste Höhe wächst das Panel mit der Objektliste links, und Plan und 3D landen unten außerhalb des Bildschirms. Deshalb `.app { height: 100dvh }`. Testseite mit `?autoheight` stellt das nach.

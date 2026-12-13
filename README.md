@@ -8,6 +8,7 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 
 - **Editor** im Seitenleisten-Panel: Räume als Rechteck oder Polygon zeichnen, Eckpunkte ziehen, neue Punkte auf Kanten einfügen, Raster und Einrasten an Ecken anderer Räume, Maße der Wände direkt am Raum.
 - **Grundriss-Import**: PNG, JPG, WebP oder SVG hochladen, Maßstab über eine bekannte Strecke kalibrieren, Deckkraft, Versatz und Drehung einstellen.
+- **Außenbereiche**: Ein Raum kann als Terrasse (Holzdielen), Balkon (Platten, Glasgeländer an den freien Kanten) oder Garten (Rasen) markiert werden (rechts unter „Art“). Außenbereiche haben keine Wände; die Hauswand kommt vom angrenzenden Raum, Terrassentüren sitzen wie gewohnt darin.
 - **Bibliothek** mit Vorschaubild für jedes Objekt (aus denselben 3D-Modellen gerendert), Suche und Kategorien: Wohnzimmer, Schlafzimmer, Küche, Tische, Schränke, Büro, Bad, Dekoration, Lampen, Fenster & Türen, Sensoren. Ein Objekt kann in mehreren Kategorien stehen.
   - Möbel: Sofa, L-Couch (Ecke links/rechts), Sessel, Klavier, Fernseher, Aquarium, Dartscheibe, Hundekörbchen, Teppich, Doppel-/Einzelbett, Nachttisch, Kommode, Kleiderschrank, Wandspiegel, Küchenzeile, Hängeschrank, Kühlschrank, Gasgrill, Esstisch, runder Tisch, Couchtisch, Beistelltisch, Schreibtisch, Stuhl, Regal, Lowboard, Quader, Bürostuhl, Bildschirm, 3D-Drucker, Badewanne, Dusche, WC, Waschbecken, Waschmaschine, Wandregal (einfaches Brett), Fensterbank
   - Heizung: Heizkörper und Badheizkörper; mit einer `climate`-Entität glühen sie beim Heizen (`hvac_action: heating`)
@@ -66,7 +67,7 @@ Grundriss-Menü (⋯ neben dem Plan) → **NeonPlan 3D importieren**. Folgende D
 
 Übernommen werden Etagen (Bodenhöhe, Wandhöhe), Räume mit HA-Bereich, Fenster samt Kontakt und Rollo, Türen und Garagentore samt Kontakt, Öffnungsrichtung und Anschlag (Türen in Außenwänden werden zu Haustüren, die übrigen zu Innentüren), Möbel und Lampen samt Entitäten sowie Sensoren und Geräte-Pins. Ein Präsenzsensor wird zusätzlich als Raum-Anwesenheit gesetzt. Jeder NeonPlan-Plan wird ein eigener Grundriss mit dem Zusatz „(NeonPlan)“, dein bestehender Plan bleibt unangetastet.
 
-Nicht übernommen werden freistehende Wände, Dach, Außenbereiche, Pool- und Energiegeräte sowie Module. Was übersprungen wurde, zeigt die Meldung nach dem Import. Möbeltypen ohne Entsprechung werden zu einem Quader, sofern ihnen eine Entität zugeordnet ist, sonst weggelassen.
+Außenbereiche vom Typ Terrasse, Balkon und Rasen werden zu Außenbereichen ohne Wände. Nicht übernommen werden freistehende Wände, Dach, übrige Außenbereiche (Wege, Beete, Zäune, Pools), Pool- und Energiegeräte sowie Module. Was übersprungen wurde, zeigt die Meldung nach dem Import. Möbeltypen ohne Entsprechung werden zu einem Quader, sofern ihnen eine Entität zugeordnet ist, sonst weggelassen.
 
 ### Tastenkürzel im Editor
 
