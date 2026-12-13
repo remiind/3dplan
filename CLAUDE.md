@@ -45,7 +45,7 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 
 - Türtypen: `door` (Innentür), `passage` (Durchgang), `front_door` (Haustür), `patio_door` (Terrassentür, Glasblatt). In 3D sichtbar sind nur `VISIBLE_DOORS` (Haus- und Terrassentür), alle anderen schneiden nur die Wand aus. Im 2D-Editor bleiben alle sichtbar.
 - Rollos: `windowCover(floor, it)` = eigenes `it.cover` oder das `cover` eines angrenzenden Raums (`roomsOfOpening`: Raumkante näher als Wandstärke). `coverClosed()` → 0 offen … 1 zu (aus `current_position`, sonst Zustand). 3D: Lamellen-Textur, die vom Fenstersturz nach unten wächst (animiert).
-- Licht: Bodenschein mit radialer Alpha-Textur (`haloGradient`) statt Kreisfläche mit fester Deckkraft – sonst entsteht ein hartes Oval. PointLights mit großer Reichweite und geringer Abnahme (gleichmäßiger), niedrige Emissive-Werte, Bloom-Schwelle 0,42.
+- Licht: Bodenschein mit radialer Alpha-Textur (`haloGradient`) statt Kreisfläche mit fester Deckkraft – sonst entsteht ein hartes Oval. Seit 0.8.1 wie NeonPlan: Leuchten glühen selbst kaum (Emissive 0,32–0,5, unter der Bloom-Schwelle 0,62), stattdessen färben kräftige PointLights (Neon 8, Strip 6, hell 4,5; Abnahme 1,35, Reichweite 9/6) Wände und Boden. Die Lichtquelle sitzt frei im Raum: Decken-/Pendel-/Spots 0,35 m unter der Leuchte, alle anderen mindestens 1,35 m über Boden, Strips 0,5 m vor der Leiste – sonst grelle Flecken auf Tisch/Wand. Bodenschein nur noch 0,1.
 
 ## Bibliothek (0.5.0)
 

@@ -1615,9 +1615,16 @@ export class Scene3D {
 
     let point = null;
     if (allowPointLight && it.entity) {
-      // geringe Abnahme + große Reichweite = gleichmäßiger im Raum verteilt
-      point = new THREE.PointLight(0xffd9a0, 0, it.type === 'strip' ? 5 : 9, 1.1);
+      // Wie bei NeonPlan: das Licht färbt den Raum (Wände, Boden), die Leuchte selbst glüht kaum.
+      // Die Lichtquelle sitzt dafür frei im Raum (nicht direkt an Wand oder Tisch → keine
+      // grellen Flecken), Reichweite groß, Abnahme moderat.
+      point = new THREE.PointLight(0xffd9a0, 0, it.type === 'strip' ? 6 : 9, 1.35);
       point.position.copy(bulbPos);
+      const ceilingLike = ['ceiling', 'pendant', 'spot'].includes(it.type);
+      if (ceilingLike) point.position.y = Math.min(point.position.y, -0.35);
+      else point.position.y = Math.max(point.position.y, 1.35 - it.z);
+      // Strip an der Wand/Möbelrückseite: Licht etwas nach vorn in den Raum
+      if (it.type === 'strip') point.position.z += 0.5;
       group.add(point);
       group.userData.hasPointLight = true;
     }
@@ -1830,7 +1837,7 @@ export class Scene3D {
       const c = new THREE.Color(...info.rgb);
       if (info.on) {
         L.mat.emissive.copy(c);
-        L.mat.emissiveIntensity = (it_isStrip(L.it) ? 0.75 : neon ? 1.1 : 0.9) * info.level;
+        L.mat.emissiveIntensity = (it_isStrip(L.it) ? 0.32 : neon ? 0.42 : 0.5) * info.level;
         L.mat.color.copy(c).multiplyScalar(0.6);
       } else {
         L.mat.emissive.setRGB(0, 0, 0);
@@ -1838,10 +1845,10 @@ export class Scene3D {
       }
       if (L.point) {
         L.point.color.copy(c);
-        L.point.intensity = info.on ? (it_isStrip(L.it) ? 0.6 : neon ? 1.1 : 0.9) * info.level : 0;
+        L.point.intensity = info.on ? (it_isStrip(L.it) ? 6 : neon ? 8 : 4.5) * (0.35 + 0.65 * info.level) : 0;
       }
       L.haloMat.color.copy(c);
-      L.haloMat.opacity = info.on ? (neon ? 0.22 : 0.14) * info.level : 0;
+      L.haloMat.opacity = info.on ? (neon ? 0.1 : 0.07) * info.level : 0;
     }
 
     for (const R of this.dyn.rooms) {

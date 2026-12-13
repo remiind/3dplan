@@ -251,7 +251,7 @@ export const SCENE_THEMES = {
     glass: 0x7dcfff,
     ambient: 0.7,
     hemi: 0.45,
-    bloom: { strength: 0.5, radius: 0.45, threshold: 0.42 },
+    bloom: { strength: 0.42, radius: 0.5, threshold: 0.62 },
     label: '#c0caf5',
     grid: 0x232838,
   },
