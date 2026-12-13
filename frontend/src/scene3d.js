@@ -8,7 +8,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { centroid, deriveWalls, openingsOnWall, pointInPolygon, roomAt, floorBounds } from './model.js';
+import { centroid, deriveWalls, openingsOnWall, pointInPolygon, projectToSegment, roomAt, viewBounds } from './model.js';
 import { domainOf, formatState, isActive, isUnavailable, lightInfo, hexToRgb } from './ha.js';
 import { SCENE_THEMES } from './theme.js';
 
@@ -35,6 +35,43 @@ function merge(geos) {
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
   }
   return list.length ? mergeGeometries(list, false) : null;
+}
+
+// Weicher Verlauf für Böden (hell in der Mitte, dunkler zu den Wänden)
+let floorTexture = null;
+function floorGradient() {
+  if (floorTexture) return floorTexture;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 8, 128, 128, 190);
+  grd.addColorStop(0, '#ffffff');
+  grd.addColorStop(0.65, '#c9ccd6');
+  grd.addColorStop(1, '#868b9b');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  floorTexture = new THREE.CanvasTexture(c);
+  floorTexture.colorSpace = THREE.SRGBColorSpace;
+  return floorTexture;
+}
+
+/** Vertikaler Farbverlauf über Vertex-Farben (unten dunkler, oben heller). */
+function shadeVertical(geo, bottom, top, y0, y1) {
+  const pos = geo.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const a = new THREE.Color(bottom);
+  const b = new THREE.Color(top);
+  const c = new THREE.Color();
+  const span = y1 - y0 || 1;
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.max(0, Math.min(1, (pos.getY(i) - y0) / span));
+    c.copy(a).lerp(b, t);
+    cols[i * 3] = c.r;
+    cols[i * 3 + 1] = c.g;
+    cols[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return geo;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +266,13 @@ export class Scene3D {
     this.composer = null;
     if (this.lowEnd) return;
     const b = this.theme.bloom;
-    this.composer = new EffectComposer(this.renderer);
+    // Kantenglättung trotz Nachbearbeitung: Multisampling im Render-Target (WebGL2)
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
+      samples: this.opts.quality === 'high' ? 8 : 4,
+      type: THREE.HalfFloatType,
+    });
+    this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), b.strength, b.radius, b.threshold);
     this.composer.addPass(this.bloom);
@@ -344,7 +387,7 @@ export class Scene3D {
     let pointLights = 0;
 
     // Boden-Fläche unter allem
-    const allB = floors.map(floorBounds);
+    const allB = floors.map(viewBounds);
     if (allB.length) {
       const minX = Math.min(...allB.map((b) => b.minX)) - 3;
       const maxX = Math.max(...allB.map((b) => b.maxX)) + 3;
@@ -387,25 +430,45 @@ export class Scene3D {
     this.requestRender();
   }
 
+  get _settings() {
+    return { colored_floors: false, outlines: 'subtle', ...(this.plan?.settings || {}) };
+  }
+
   _buildRooms(floor, group) {
     const t = this.theme;
+    const colored = !!this._settings.colored_floors;
     for (const room of floor.rooms) {
       const shape = new THREE.Shape(room.points.map(([x, y]) => new THREE.Vector2(x, -y)));
       const geo = new THREE.ShapeGeometry(shape);
-      const base = lerpHex(t.floor, room.color || '#7aa2f7', t.floorTint);
-      const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.92, metalness: 0, emissive: 0x000000 });
+      // UVs auf das Raumrechteck legen, damit der Verlauf in jedem Raum mittig sitzt
+      const xs = room.points.map((p) => p[0]);
+      const ys = room.points.map((p) => -p[1]);
+      const minX = Math.min(...xs);
+      const minY = Math.min(...ys);
+      const w = Math.max(0.01, Math.max(...xs) - minX);
+      const h = Math.max(0.01, Math.max(...ys) - minY);
+      const pos = geo.attributes.position;
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        uv[i * 2] = (pos.getX(i) - minX) / w;
+        uv[i * 2 + 1] = (pos.getY(i) - minY) / h;
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const base = colored ? lerpHex(t.floor, room.color || '#7aa2f7', t.floorTint) : col(t.floor);
+      const mat = new THREE.MeshStandardMaterial({ color: base, map: floorGradient(), roughness: 0.9, metalness: 0, emissive: 0x000000 });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.y = 0.002;
       mesh.userData.pick = { type: 'room', id: room.id, entity: room.presence || null };
       group.add(mesh);
 
-      // Umriss am Boden in Raumfarbe
-      const outline = new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(room.points.map(([x, y]) => new THREE.Vector3(x, 0.006, y))),
-        new THREE.LineBasicMaterial({ color: room.color, transparent: true, opacity: this.opts.theme === 'neon' ? 0.75 : 0.45 }),
-      );
-      group.add(outline);
+      if (colored) {
+        const outline = new THREE.LineLoop(
+          new THREE.BufferGeometry().setFromPoints(room.points.map(([x, y]) => new THREE.Vector3(x, 0.006, y))),
+          new THREE.LineBasicMaterial({ color: room.color, transparent: true, opacity: this.opts.theme === 'neon' ? 0.6 : 0.4 }),
+        );
+        group.add(outline);
+      }
 
       const c = centroid(room.points);
       let label = null;
@@ -413,7 +476,7 @@ export class Scene3D {
         const el = document.createElement('div');
         el.className = 'p3d-label room';
         el.textContent = room.name;
-        Object.assign(el.style, labelStyle(this.theme, room.color));
+        Object.assign(el.style, labelStyle(this.theme, colored ? room.color : '#7aa2f7'));
         label = new CSS2DObject(el);
         label.position.set(c[0], 0.05, c[1]);
         group.add(label);
@@ -432,8 +495,9 @@ export class Scene3D {
     if (mode === 'off') return;
     const H = mode === 'low' ? Math.min(1.1, floor.wall_height) : floor.wall_height;
     const T = floor.wall_thickness;
+    const walls = deriveWalls(floor);
     const geos = [];
-    for (const wall of deriveWalls(floor)) {
+    for (const wall of walls) {
       const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
       const ang = Math.atan2(wall.dir[1], wall.dir[0]);
       const ops = openingsOnWall(wall, floor.items, T);
@@ -459,37 +523,108 @@ export class Scene3D {
     }
     const merged = merge(geos);
     if (!merged) return;
+    // Verlauf von unten (dunkel) nach oben (hell) statt vieler Konturlinien
+    shadeVertical(merged, t.wallBottom ?? t.wall, t.wallTop ?? t.wall, 0, H);
     const mat = new THREE.MeshStandardMaterial({
-      color: t.wall,
+      color: 0xffffff,
+      vertexColors: true,
       roughness: 0.85,
       transparent: t.wallOpacity < 1,
       opacity: t.wallOpacity,
-      depthWrite: t.wallOpacity >= 0.9,
+      depthWrite: t.wallOpacity >= 0.85,
     });
     const mesh = new THREE.Mesh(merged, mat);
     mesh.renderOrder = 1;
     group.add(mesh);
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(merged, 30),
-      new THREE.LineBasicMaterial({ color: t.wallEdge, transparent: true, opacity: t.wallEdgeOpacity }),
-    );
-    edges.renderOrder = 2;
-    group.add(edges);
+
+    // Nur die Oberkante der Wände nachzeichnen: keine Linien an Fenstern, Türen oder Wandstößen
+    const pts = this._wallTopOutline(walls, T, H + 0.004);
+    if (pts.length) {
+      const lines = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: t.wallEdge, transparent: true, opacity: t.wallEdgeOpacity }),
+      );
+      lines.renderOrder = 2;
+      group.add(lines);
+    }
+  }
+
+  /** Linien entlang beider Wandseiten oben, an Ecken sauber verlängert bzw. gekürzt. */
+  _wallTopOutline(walls, T, y) {
+    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.02;
+    const out = [];
+    for (const w of walls) {
+      const n = [-w.dir[1], w.dir[0]];
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      // Art der Enden bestimmen: Ecke (mit Richtung der anderen Wand), T-Stoß oder freies Ende
+      const endInfo = (p, away) => {
+        for (const o of walls) {
+          if (o === w) continue;
+          if (near(p, o.a)) return { kind: 'corner', d: o.dir };
+          if (near(p, o.b)) return { kind: 'corner', d: [-o.dir[0], -o.dir[1]] };
+        }
+        for (const o of walls) {
+          if (o === w) continue;
+          if (projectToSegment(p, o.a, o.b).dist < 0.02) return { kind: 'tee' };
+        }
+        return { kind: 'free', away };
+      };
+      const ea = endInfo(w.a, [-w.dir[0], -w.dir[1]]);
+      const eb = endInfo(w.b, w.dir);
+      for (const side of [1, -1]) {
+        const off = [n[0] * side * (T / 2), n[1] * side * (T / 2)];
+        const adj = (info) => {
+          if (info.kind === 'tee') return -T / 2;
+          if (info.kind === 'free') return T / 2;
+          // Innenseite (andere Wand läuft zur selben Seite) kürzen, Außenseite verlängern
+          const dot = info.d[0] * n[0] * side + info.d[1] * n[1] * side;
+          return dot > 0.1 ? -T / 2 : dot < -0.1 ? T / 2 : 0;
+        };
+        const t0 = -adj(ea);
+        const t1 = len + adj(eb);
+        if (t1 - t0 < 0.01) continue;
+        const p0 = [w.a[0] + w.dir[0] * t0 + off[0], w.a[1] + w.dir[1] * t0 + off[1]];
+        const p1 = [w.a[0] + w.dir[0] * t1 + off[0], w.a[1] + w.dir[1] * t1 + off[1]];
+        out.push(new THREE.Vector3(p0[0], y, p0[1]), new THREE.Vector3(p1[0], y, p1[1]));
+      }
+      // freie Enden mit einer Querlinie schließen
+      for (const [p, info, sign] of [[w.a, ea, -1], [w.b, eb, 1]]) {
+        if (info.kind !== 'free') continue;
+        const c = [p[0] + w.dir[0] * sign * (T / 2), p[1] + w.dir[1] * sign * (T / 2)];
+        out.push(
+          new THREE.Vector3(c[0] + n[0] * (T / 2), y, c[1] + n[1] * (T / 2)),
+          new THREE.Vector3(c[0] - n[0] * (T / 2), y, c[1] - n[1] * (T / 2)),
+        );
+      }
+    }
+    return out;
   }
 
   _materials(color) {
     const t = this.theme;
+    const outlines = this._settings.outlines;
+    const edgeOpacity = outlines === 'off' ? 0 : outlines === 'strong' ? t.edgeOpacity : t.edgeOpacity * 0.32;
+    const edge =
+      edgeOpacity > 0
+        ? new THREE.LineBasicMaterial({
+            color: t.furnitureMode === 'neon' ? lerpHex(color, '#ffffff', 0.1) : 0x5b6577,
+            transparent: true,
+            opacity: edgeOpacity,
+          })
+        : null;
     if (t.furnitureMode === 'neon') {
       return {
-        body: new THREE.MeshStandardMaterial({ color: lerpHex(t.floor, color, 0.22), roughness: 0.7 }),
-        soft: new THREE.MeshStandardMaterial({ color: lerpHex(t.floor, color, 0.45), roughness: 0.9 }),
-        edge: new THREE.LineBasicMaterial({ color: lerpHex(color, '#ffffff', 0.1), transparent: true, opacity: t.edgeOpacity }),
+        body: new THREE.MeshStandardMaterial({ color: lerpHex(t.floor, color, 0.45), roughness: 0.65, vertexColors: true }),
+        soft: new THREE.MeshStandardMaterial({ color: lerpHex(t.floor, color, 0.65), roughness: 0.85, vertexColors: true }),
+        edge,
+        softEdge: outlines === 'strong' ? edge : null,
       };
     }
     return {
-      body: new THREE.MeshStandardMaterial({ color: col(color), roughness: 0.75 }),
-      soft: new THREE.MeshStandardMaterial({ color: lerpHex(color, '#ffffff', 0.35), roughness: 0.95 }),
-      edge: new THREE.LineBasicMaterial({ color: 0x5b6577, transparent: true, opacity: t.edgeOpacity }),
+      body: new THREE.MeshStandardMaterial({ color: col(color), roughness: 0.75, vertexColors: true }),
+      soft: new THREE.MeshStandardMaterial({ color: lerpHex(color, '#ffffff', 0.35), roughness: 0.95, vertexColors: true }),
+      edge,
+      softEdge: null,
     };
   }
 
@@ -508,10 +643,14 @@ export class Scene3D {
   _addParts(group, geos, mat, edgeMat, pick) {
     const g = merge(geos);
     if (!g) return null;
+    if (mat.vertexColors) {
+      g.computeBoundingBox();
+      shadeVertical(g, 0x7b7f8c, 0xffffff, g.boundingBox.min.y, g.boundingBox.max.y);
+    }
     const mesh = new THREE.Mesh(g, mat);
     mesh.userData.pick = pick;
     group.add(mesh);
-    if (edgeMat) group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), edgeMat));
+    if (edgeMat) group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), edgeMat));
     return mesh;
   }
 
@@ -526,7 +665,7 @@ export class Scene3D {
     if (it.kind === 'furniture') {
       const parts = furnitureParts(it.type, it.w, it.d, it.h);
       this._addParts(group, parts.body, mats.body, mats.edge, pick);
-      this._addParts(group, parts.soft, mats.soft, this.theme.furnitureMode === 'neon' ? mats.edge : null, pick);
+      this._addParts(group, parts.soft, mats.soft, mats.softEdge, pick);
       if (parts.glass.length) this._addParts(group, parts.glass, this._glassMat(), null, pick);
       if (parts.screen) {
         const smat = new THREE.MeshStandardMaterial({ color: 0x0b0c12, emissive: 0x000000, roughness: 0.3 });
@@ -588,7 +727,7 @@ export class Scene3D {
       default:
         lampGeos.push(new THREE.SphereGeometry(Math.min(W, H) / 2, 16, 12).translate(0, H / 2, 0));
     }
-    if (shellGeos.length) this._addParts(group, shellGeos, shell, this.theme.furnitureMode === 'neon' ? mats.edge : null, pick);
+    if (shellGeos.length) this._addParts(group, shellGeos, shell, mats.edge, pick);
     const lamp = this._addParts(group, lampGeos, emissive, null, pick);
 
     let point = null;
@@ -860,7 +999,7 @@ export class Scene3D {
   fit(view = 'iso') {
     const floors = this.visibleFloors();
     if (!floors.length) return;
-    const bs = floors.map(floorBounds);
+    const bs = floors.map(viewBounds);
     const minX = Math.min(...bs.map((b) => b.minX));
     const maxX = Math.max(...bs.map((b) => b.maxX));
     const minY = Math.min(...bs.map((b) => b.minY));

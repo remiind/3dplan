@@ -20,7 +20,8 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 - **Ansichten**: Editor, Split (2D-Editor und 3D nebeneinander, 3D aktualisiert sich beim Zeichnen), 3D und Live.
 - **Mehrere Etagen** mit eigener Bodenhöhe, Wandhöhe und Wandstärke. In 3D einzeln oder alle gestapelt.
 - **Mehrere Grundrisse**, Export und Import als JSON, **Import aus NeonPlan 3D**, Rückgängig/Wiederholen, automatisches Speichern.
-- **Look** wie Bridge/Note: dunkel und ruhig mit Neon-Kanten und Glüheffekt. Alternativ gibt es einen hellen Look.
+- **Look** wie Bridge/Note: dunkel und ruhig mit leuchtenden Wand-Oberkanten, Farbverläufen auf Wänden, Böden und Möbeln, Kantenglättung und Glüheffekt. Alternativ gibt es einen hellen Look.
+- **Einstellbar** im Editor unter „Plan“: bunte Böden (jeder Raum in seiner Farbe, Standard: alle Räume gleich) und Konturen an Möbeln (aus, dezent, kräftig). In der 3D-Ansicht schaltet „Wände“ zwischen voller Höhe, niedrig und aus.
 - Läuft komplett lokal: keine Cloud, kein Konto. Die Daten liegen in `/config/.storage/plan3d.plans`, Bilder in `/config/plan3d/`.
 
 | Editor | Live |

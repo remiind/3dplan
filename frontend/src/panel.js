@@ -308,7 +308,13 @@ export class Plan3DPanel extends LitElement {
     else if ((k === 'q' || k === 'e') && sel && this._selection.type === 'item') {
       sel.rot = (((sel.rot + (k === 'q' ? -15 : 15)) % 360) + 360) % 360;
       this._changed();
-    } else if (k === 'f') this.renderRoot.querySelector('p3d-plan2d')?.fit();
+    } else if (k === 'f') {
+      const p2 = this.renderRoot.querySelector('p3d-plan2d');
+      if (p2) {
+        p2._userView = false;
+        p2.fit();
+      }
+    }
   }
 
   _stop(e, fn) {
@@ -1052,6 +1058,17 @@ export class Plan3DPanel extends LitElement {
             this._changed();
           }}>
             ${[0.01, 0.05, 0.1, 0.25, 0.5].map((g) => html`<option value=${g} ?selected=${s.grid === g}>${g * 100} cm</option>`)}
+          </select></label>
+        <label class="check"><input type="checkbox" .checked=${!!s.colored_floors} @change=${(e) => {
+          s.colored_floors = e.target.checked;
+          this._changed();
+        }} /> Bunte Böden (jeder Raum in seiner Farbe)</label>
+        <label class="field"><span>Konturen an Möbeln</span>
+          <select @change=${(e) => {
+            s.outlines = e.target.value;
+            this._changed();
+          }}>
+            ${[['off', 'Aus'], ['subtle', 'Dezent'], ['strong', 'Kräftig']].map(([v, l]) => html`<option value=${v} ?selected=${(s.outlines || 'subtle') === v}>${l}</option>`)}
           </select></label>
         <div class="muted small">
           Tastenkürzel: V Auswählen · R Rechteck · P Polygon · H Verschieben · F Einpassen · Entf Löschen · Strg+D Duplizieren · Strg+Z/Y Rückgängig/Wiederholen · Alt beim Ziehen = ohne Raster

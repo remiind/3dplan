@@ -4,7 +4,7 @@ import {
   catalogEntry,
   centroid,
   deriveWalls,
-  floorBounds,
+  viewBounds,
   itemCorners,
   nearestWall,
   newItem,
@@ -94,6 +94,23 @@ export class Plan2D extends LitElement {
       font: 11px 'JetBrains Mono', 'P3D Mono', monospace;
       pointer-events: none;
     }
+    .fitbtn {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid #2f3549;
+      background: rgba(19, 20, 28, 0.82);
+      color: #c0caf5;
+      font: 11px 'JetBrains Mono', 'P3D Mono', monospace;
+      cursor: pointer;
+    }
+    .fitbtn:hover {
+      border-color: #7aa2f7;
+      color: #7aa2f7;
+    }
     .pulse {
       animation: pulse 1.8s ease-in-out infinite;
       transform-box: fill-box;
@@ -126,8 +143,9 @@ export class Plan2D extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    // solange der Nutzer nicht selbst gezoomt/verschoben hat, bei jeder Größenänderung neu einpassen
     this._ro = new ResizeObserver(() => {
-      if (!this._fitted) this.fit();
+      if (!this._fitted || !this._userView) this.fit();
       else this.requestUpdate();
     });
     this._ro.observe(this);
@@ -139,7 +157,10 @@ export class Plan2D extends LitElement {
   }
 
   updated(changed) {
-    if (changed.has('floor') && this.floor && this._fitted !== this.floor.id) this.fit();
+    if (changed.has('floor') && this.floor && this._fitted !== this.floor.id) {
+      this._userView = false;
+      this.fit();
+    }
     if (changed.has('tool') && this.tool !== 'poly' && this.tool !== 'calibrate') this._draft = null;
   }
 
@@ -150,7 +171,7 @@ export class Plan2D extends LitElement {
     const w = this.clientWidth;
     const h = this.clientHeight;
     if (!w || !h) return;
-    const b = floorBounds(this.floor);
+    const b = viewBounds(this.floor);
     const pad = 40;
     const bw = Math.max(1, b.maxX - b.minX);
     const bh = Math.max(1, b.maxY - b.minY);
@@ -160,6 +181,7 @@ export class Plan2D extends LitElement {
   }
 
   zoomBy(f, cx = this.clientWidth / 2, cy = this.clientHeight / 2) {
+    this._userView = true;
     const v = this._view;
     const s = Math.max(6, Math.min(600, v.s * f));
     const k = s / v.s;
@@ -348,6 +370,7 @@ export class Plan2D extends LitElement {
       return;
     }
     if (d.pinch && this._pointers.size >= 2) {
+      this._userView = true;
       const now = this._pinchState();
       const k = now.dist / Math.max(1, d.dist);
       const s = Math.max(6, Math.min(600, d.view.s * k));
@@ -360,7 +383,10 @@ export class Plan2D extends LitElement {
       return;
     }
     if (d.pan) {
-      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5) d.maybeTap = false;
+      if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5) {
+        d.maybeTap = false;
+        this._userView = true;
+      }
       this._view = { ...this._view, tx: d.tx + ev.clientX - d.x, ty: d.ty + ev.clientY - d.y };
       return;
     }
@@ -528,6 +554,10 @@ export class Plan2D extends LitElement {
           : nothing}
       </svg>
       ${hint ? html`<div class="hint">${hint}</div>` : nothing}
+      <button class="fitbtn" title="Einpassen (F)" @click=${() => {
+        this._userView = false;
+        this.fit();
+      }}>Einpassen</button>
     `;
   }
 
@@ -562,6 +592,7 @@ export class Plan2D extends LitElement {
   _roomFill(r) {
     const live = this.mode === 'live';
     if (!live) return { fill: r.color, op: 0.13 };
+    const colored = !!this.plan?.settings?.colored_floors;
     const occupied = r.presence && isActive(this.hass, r.presence);
     // Raum nimmt die Mischfarbe seiner eingeschalteten Lampen an
     let n = 0;
@@ -576,15 +607,17 @@ export class Plan2D extends LitElement {
       for (let k = 0; k < 3; k++) sum[k] += info.rgb[k];
     }
     if (n) return { fill: rgbToCss(sum.map((v) => v / n)), op: 0.1 + 0.12 * lvl };
-    return { fill: r.color, op: occupied ? 0.16 : 0.06 };
+    const base = colored ? r.color : this.theme === 'day' ? '#8a90a2' : '#7aa2f7';
+    return { fill: base, op: occupied ? 0.16 : colored ? 0.06 : 0.045 };
   }
 
   _renderRoom(r) {
     const pts = r.points.map((p) => p.join(',')).join(' ');
     const sel = this.selection?.type === 'room' && this.selection.id === r.id;
     const f = this._roomFill(r);
+    const stroke = this.mode === 'live' && !this.plan?.settings?.colored_floors ? '#3a4160' : r.color;
     return svg`<polygon data-room=${r.id} points=${pts} fill=${f.fill} fill-opacity=${f.op}
-      stroke=${r.color} stroke-opacity=${sel ? 1 : 0.55} stroke-width=${sel ? 2 : 1} vector-effect="non-scaling-stroke"
+      stroke=${stroke} stroke-opacity=${sel ? 1 : 0.55} stroke-width=${sel ? 2 : 1} vector-effect="non-scaling-stroke"
       style="cursor:${this.mode === 'edit' && this.tool === 'select' ? 'move' : 'default'}" />`;
   }
 

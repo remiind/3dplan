@@ -119,7 +119,7 @@ export function newPlan(name = 'Wohnung') {
     name,
     schema: 1,
     floors: [newFloor()],
-    settings: { grid: 0.1, theme: 'neon' },
+    settings: { grid: 0.1, theme: 'neon', colored_floors: false, outlines: 'subtle' },
   };
 }
 
@@ -164,7 +164,7 @@ export function newItem(type, x, y, floor) {
 export function normalizePlan(plan) {
   const p = plan || newPlan();
   p.schema = 1;
-  p.settings = { grid: 0.1, theme: 'neon', ...(p.settings || {}) };
+  p.settings = { grid: 0.1, theme: 'neon', colored_floors: false, outlines: 'subtle', ...(p.settings || {}) };
   if (!Array.isArray(p.floors) || !p.floors.length) p.floors = [newFloor()];
   for (const f of p.floors) {
     f.id ||= uid('floor');
@@ -365,6 +365,36 @@ export function floorBounds(floor) {
     add((bg.x || 0) + bg.width / bg.scale, (bg.y || 0) + bg.height / bg.scale);
   }
   if (!Number.isFinite(minX)) return { minX: 0, minY: 0, maxX: 8, maxY: 6 };
+  return { minX, minY, maxX, maxY };
+}
+
+/**
+ * Ausschnitt fürs Einpassen der Ansicht: Räume plus Objekte in deren Nähe.
+ * Ausreißer (Objekte weit außerhalb, große Lagepläne als Hintergrund) bleiben außen vor.
+ */
+export function viewBounds(floor) {
+  if (!floor.rooms.length) return floorBounds(floor);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const r of floor.rooms) {
+    for (const [x, y] of r.points) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  const m = 1.5;
+  for (const it of floor.items) {
+    if (it.x < minX - m || it.x > maxX + m || it.y < minY - m || it.y > maxY + m) continue;
+    const rr = Math.hypot(it.w, it.d) / 2;
+    minX = Math.min(minX, it.x - rr);
+    minY = Math.min(minY, it.y - rr);
+    maxX = Math.max(maxX, it.x + rr);
+    maxY = Math.max(maxY, it.y + rr);
+  }
   return { minX, minY, maxX, maxY };
 }
 

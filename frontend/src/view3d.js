@@ -83,6 +83,7 @@ export class View3D extends LitElement {
       ${this._error ? html`<div class="err">3D-Ansicht nicht verfügbar: ${this._error}</div>` : ''}
       ${this.controls
         ? html`<div class="tools">
+            <button title="Wände: voll / niedrig / aus" @click=${this._cycleWalls}>Wände: ${{ full: 'voll', low: 'niedrig', off: 'aus' }[this.walls] || 'voll'}</button>
             <button title="Schräg von oben" @click=${() => this.scene?.fit('iso')}>3D</button>
             <button title="Von oben" @click=${() => this.scene?.fit('top')}>Top</button>
           </div>`
@@ -128,6 +129,11 @@ export class View3D extends LitElement {
     }
     if (changed.has('hass') && this.hass) s.setHass(this.hass);
     if (changed.has('selection')) s.setSelection(this.selection || null);
+  }
+
+  _cycleWalls() {
+    const order = ['full', 'low', 'off'];
+    this.walls = order[(order.indexOf(this.walls) + 1) % order.length];
   }
 
   fit(view) {
