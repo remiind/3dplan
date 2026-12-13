@@ -3,6 +3,8 @@ import { LitElement, html, svg, css, nothing } from 'lit';
 import {
   catalogEntry,
   centroid,
+  chainNormalize,
+  chainWorld,
   deriveRailings,
   deriveWalls,
   roomKind,
@@ -240,18 +242,27 @@ export class Plan2D extends LitElement {
   _animateView(to) {
     cancelAnimationFrame(this._viewAnim);
     const from = { ...this._view };
-    const t0 = performance.now();
+    let t0 = null;
+    const world = this.renderRoot.querySelector('g.world');
     const step = (now) => {
-      const t = Math.min(1, (now - t0) / 380);
-      const e = 1 - Math.pow(1 - t, 3);
+      t0 ??= now;
+      const t = Math.min(1, (now - t0) / 520);
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       // Maßstab logarithmisch, Verschiebung so, dass die Bildmitte gleichmäßig wandert
       const s = from.s * Math.pow(to.s / from.s, e);
       const cx = this.clientWidth / 2;
       const cy = this.clientHeight / 2;
       const px = (cx - from.tx) / from.s + ((cx - to.tx) / to.s - (cx - from.tx) / from.s) * e;
       const py = (cy - from.ty) / from.s + ((cy - to.ty) / to.s - (cy - from.ty) / from.s) * e;
-      this._view = { s, tx: cx - px * s, ty: cy - py * s };
-      if (t < 1) this._viewAnim = requestAnimationFrame(step);
+      const v = { s, tx: cx - px * s, ty: cy - py * s };
+      if (t < 1 && world?.isConnected) {
+        // während der Fahrt nur die Transformation setzen – kein Neuaufbau des ganzen Plans je Bild
+        world.setAttribute('transform', `translate(${v.tx} ${v.ty}) scale(${v.s})`);
+        this._viewAnim = requestAnimationFrame(step);
+      } else {
+        this._view = t < 1 ? v : to;
+        if (t < 1) this._viewAnim = requestAnimationFrame(step);
+      }
     };
     this._viewAnim = requestAnimationFrame(step);
   }
@@ -400,6 +411,17 @@ export class Plan2D extends LitElement {
         return;
       }
       const it = floor.items.find((i) => i.id === sel?.id);
+      if (it && (hit.handle === 'cvertex' || hit.handle === 'cmid')) {
+        let index = hit.index;
+        if (hit.handle === 'cmid') {
+          const a = it.pts[index];
+          const b = it.pts[index + 1];
+          it.pts.splice(index + 1, 0, [round((a[0] + b[0]) / 2), round((a[1] + b[1]) / 2)]);
+          index += 1;
+        }
+        this._drag = { chain: it, cvertex: index, moved: false };
+        return;
+      }
       if (it) this._drag = { item: it, handle: hit.handle, moved: false };
       return;
     }
@@ -468,6 +490,18 @@ export class Plan2D extends LitElement {
     }
     if (d.rect) {
       this._draft = { rect: [d.a, this._snapPt(p, ev)] };
+      return;
+    }
+    if (d.chain) {
+      // Weltpunkt → lokale Koordinate der Kette (Drehung zurückrechnen)
+      const q = this._snapPt(p, ev, { vertices: false });
+      const it = d.chain;
+      const a = -it.rot * DEG;
+      const lx = q[0] - it.x;
+      const ly = q[1] - it.y;
+      it.pts[d.cvertex] = [round(lx * Math.cos(a) - ly * Math.sin(a)), round(lx * Math.sin(a) + ly * Math.cos(a))];
+      d.moved = true;
+      this._changed(false);
       return;
     }
     if (d.vertex !== undefined) {
@@ -547,6 +581,7 @@ export class Plan2D extends LitElement {
       this._emit('pick', { target, mode: this._downAt?.button === 2 || held > 550 ? 'hold' : 'tap' });
       return;
     }
+    if (d.chain && d.moved) chainNormalize(d.chain);
     if (d.moved) this._changed(true);
   }
 
@@ -627,7 +662,7 @@ export class Plan2D extends LitElement {
         </defs>
         ${this.mode === 'edit' && v.s >= 10 ? svg`<rect width="100%" height="100%" fill="url(#g-major)" />` : nothing}
         ${floor
-          ? svg`<g transform="translate(${v.tx} ${v.ty}) scale(${v.s})">
+          ? svg`<g class="world" transform="translate(${v.tx} ${v.ty}) scale(${v.s})">
               ${this._renderBackground(floor)}
               ${floor.rooms.map((r) => this._renderRoom(r))}
               ${this._renderWalls(floor)}
@@ -817,7 +852,23 @@ export class Plan2D extends LitElement {
       case 'light': {
         const info = live ? lightInfo(this.hass, it.entity, it.glow) : { on: false, rgb: [0.85, 0.86, 0.91], level: 0 };
         const c = info.on ? rgbToCss(info.rgb) : live ? '#3a3f55' : '#d8dce8';
-        if (it.type === 'strip') {
+        if (it.type === 'chain') {
+          // Lichterkette: Linienzug mit Lämpchen alle ~15 cm, dicke unsichtbare Trefferfläche
+          const pts = it.pts || [];
+          const d = pts.map((p) => p.join(',')).join(' ');
+          const dots = [];
+          for (let i = 1; i < pts.length; i++) {
+            const [ax, ay] = pts[i - 1];
+            const [bx, by] = pts[i];
+            const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 0.15));
+            for (let k = i === 1 ? 0 : 1; k <= n; k++) dots.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+          }
+          const on = info.on;
+          body = svg`<polyline points=${d} fill="none" stroke="transparent" stroke-width="14" vector-effect="non-scaling-stroke" />
+            ${on ? svg`<polyline points=${d} fill="none" stroke=${c} stroke-opacity="0.35" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />` : nothing}
+            <polyline points=${d} fill="none" stroke=${on ? c : '#8a90a2'} stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            ${dots.map(([x, y]) => svg`<circle cx=${x} cy=${y} r="0.03" fill=${on ? '#fff8e6' : live ? '#3a3f55' : '#d8dce8'} />`)}`;
+        } else if (it.type === 'strip') {
           body = svg`<rect x=${-it.w / 2} y=${-Math.max(it.d, 0.04) / 2} width=${it.w} height=${Math.max(it.d, 0.04)} rx="0.02"
             fill=${c} stroke=${info.on ? c : '#8a90a2'} stroke-width=${sw} vector-effect="non-scaling-stroke" />`;
         } else {
@@ -1001,6 +1052,18 @@ export class Plan2D extends LitElement {
         return svg`<rect x=${-W / 2} y=${-D / 2} width=${W} height=${D} fill=${hot} fill-opacity=${on ? 0.55 : fillOp} stroke=${hot} stroke-width="1.1" vector-effect="non-scaling-stroke" />${ribs}
           ${on ? svg`<rect x=${-W / 2 - 0.15} y=${-D / 2 - 0.15} width=${W + 0.3} height=${D + 0.3} rx="0.15" fill="#ff9e64" fill-opacity="0.12" />` : nothing}`;
       }
+      case 'solar': {
+        // Draufsicht: Panel um die Neigung verkürzt, Zellraster
+        const dd = D * Math.cos(((it.tilt ?? 30) * Math.PI) / 180);
+        const cols = Math.max(2, Math.round(W / 0.17));
+        const rows = Math.max(2, Math.round(D / 0.17));
+        const grid = [];
+        for (let i = 1; i < cols; i++) grid.push(line(-W / 2 + (i * W) / cols, -dd / 2, -W / 2 + (i * W) / cols, dd / 2));
+        for (let j = 1; j < rows; j++) grid.push(line(-W / 2, -dd / 2 + (j * dd) / rows, W / 2, -dd / 2 + (j * dd) / rows));
+        return svg`<rect x=${-W / 2} y=${-dd / 2} width=${W} height=${dd} fill=${c} fill-opacity="0.55" stroke="#c0caf5" stroke-width="1.2" vector-effect="non-scaling-stroke" />
+          <g stroke-opacity="0.5">${grid}</g>
+          <line x1=${-W / 2} y1=${dd / 2} x2=${W / 2} y2=${dd / 2} stroke="#e0af68" stroke-width="2" vector-effect="non-scaling-stroke" />`;
+      }
       case 'piano':
         extra = svg`${rect(-W / 2 + 0.04, D / 2 - D * 0.42, W - 0.08, D * 0.36, 0.5)}`;
         break;
@@ -1102,6 +1165,24 @@ export class Plan2D extends LitElement {
 
     const it = floor.items.find((x) => x.id === this.selection.id);
     if (!it) return nothing;
+    if (it.type === 'chain') {
+      const wp = chainWorld(it);
+      const mids = [];
+      const dims = [];
+      for (let i = 1; i < wp.length; i++) {
+        const [ax, ay] = wp[i - 1];
+        const [bx, by] = wp[i];
+        const len = Math.hypot(bx - ax, by - ay);
+        mids.push(svg`<circle data-handle="cmid" data-index=${i - 1} cx=${(ax + bx) / 2} cy=${(ay + by) / 2} r=${hr * 0.7} fill="#2ec4b0" fill-opacity="0.5" style="cursor:copy" />`);
+        if (len * s > 50) {
+          const ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+          const flip = ang > 90 || ang < -90 ? 180 : 0;
+          dims.push(svg`<text class="dim" font-size=${10.5 / s} stroke-width=${3 / s} text-anchor="middle"
+            transform="translate(${(ax + bx) / 2} ${(ay + by) / 2}) rotate(${ang + flip}) translate(0 ${-8 / s})">${len.toFixed(2)} m</text>`);
+        }
+      }
+      return svg`${dims}${mids}${wp.map((p, i) => handle(p[0], p[1], 'cvertex', i))}`;
+    }
     const corners = itemCorners(it);
     const a = it.rot * DEG;
     const rx = it.x + Math.sin(a) * (it.d / 2 + 22 / s);

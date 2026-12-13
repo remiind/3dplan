@@ -1,12 +1,13 @@
 // Dashboard-Karte custom:plan3d-card (+ visueller Karten-Editor)
 import { LitElement, html, css, nothing } from 'lit';
 import { baseStyles, installFonts } from './theme.js';
-import { normalizePlan } from './model.js';
+import { normalizePlan, pointInPolygon } from './model.js';
 import { activate, api, canToggle, moreInfo } from './ha.js';
 import { icon } from './icons.js';
 import './plan2d.js';
 import './view3d.js';
 import './roombar.js';
+import './roompanel.js';
 
 const DEFAULTS = {
   plan: '',
@@ -22,6 +23,7 @@ const DEFAULTS = {
   tap_action: 'toggle',
   switcher: true,
   rooms: false,
+  room_panel: true,
 };
 
 export class Plan3DCard extends LitElement {
@@ -33,6 +35,7 @@ export class Plan3DCard extends LitElement {
     _view: { state: true },
     _floor: { state: true },
     _room: { state: true },
+    _roomPanel: { state: true },
   };
 
   static getConfigElement() {
@@ -121,6 +124,19 @@ export class Plan3DCard extends LitElement {
 
   _onPick(ev) {
     const { target, mode } = ev.detail;
+    if (!target) return;
+    // Raum (oder Möbel ohne Entität) antippen → Raum-Steuerung
+    if (this._config.room_panel !== false && (target.type === 'room' || !target.entity)) {
+      let id = target.type === 'room' ? target.id : null;
+      if (!id) {
+        for (const f of this._plan.floors) {
+          const it = f.items.find((i) => i.id === target.id);
+          if (it) id = f.rooms.find((r) => pointInPolygon([it.x, it.y], r.points))?.id || null;
+        }
+      }
+      if (id) this._roomPanel = id;
+      return;
+    }
     if (!target?.entity) return;
     const tap = this._config.tap_action;
     if (mode === 'hold' || tap === 'more-info' || !canToggle(target.entity)) {
@@ -133,6 +149,7 @@ export class Plan3DCard extends LitElement {
   async _onFocusRoom(e) {
     const room = e.detail.room;
     this._room = room?.id || null;
+    if (this._config.room_panel !== false) this._roomPanel = room?.id || null;
     if (room && this._floor !== 'all') {
       const f = this._plan.floors.find((x) => x.rooms.some((r) => r.id === room.id));
       if (f && f.id !== this._floor) this._floor = f.id;
@@ -195,8 +212,18 @@ export class Plan3DCard extends LitElement {
                 : nothing}
             </div>`
           : nothing}
+        ${this._renderRoomPanel()}
       </ha-card>
     `;
+  }
+
+  _renderRoomPanel() {
+    if (!this._roomPanel || !this._plan) return nothing;
+    for (const f of this._plan.floors) {
+      const room = f.rooms.find((r) => r.id === this._roomPanel);
+      if (room) return html`<p3d-roompanel overlay .hass=${this.hass} .floor=${f} .room=${room} @close=${() => (this._roomPanel = null)}></p3d-roompanel>`;
+    }
+    return nothing;
   }
 
   static styles = [
@@ -273,6 +300,14 @@ export class Plan3DCard extends LitElement {
         background: var(--p3d-accent);
         border-color: var(--p3d-accent);
         color: var(--p3d-accent-ink);
+      }
+      p3d-roompanel {
+        position: absolute;
+        top: 52px;
+        right: 10px;
+        bottom: 10px;
+        width: min(330px, calc(100% - 20px));
+        z-index: 4;
       }
       p3d-roombar {
         flex: 1;
@@ -368,6 +403,7 @@ export class Plan3DCardEditor extends LitElement {
         ${chk('Raumnamen anzeigen', 'labels')}
         ${chk('Umschalter 2D/3D anzeigen', 'switcher')}
         ${chk('Raumleiste anzeigen (Klick zoomt auf den Raum)', 'rooms')}
+        ${chk('Raum-Steuerung beim Antippen eines Raums', 'room_panel')}
         ${chk('Ganze Höhe füllen (Panel-Ansicht)', 'fill')}
       </div>
     `;

@@ -13,7 +13,7 @@ import { coverClosed, domainOf, formatState, glowActive, isActive, isUnavailable
 import { SCENE_THEMES } from './theme.js';
 
 const DEG = Math.PI / 180;
-const it_isStrip = (it) => it.type === 'strip';
+const it_isStrip = (it) => it.type === 'strip' || it.type === 'chain';
 const MAX_POINT_LIGHTS = 14;
 
 const col = (hex) => new THREE.Color(hex);
@@ -136,6 +136,138 @@ function outdoorTexture(kind) {
   return tex;
 }
 
+// Weltraum-Hintergrund (Neon): Equirect-Canvas mit Farbverlauf, Nebeln und Sternen
+let spaceTexture = null;
+function spaceBackground() {
+  if (spaceTexture) return spaceTexture;
+  const W = 2048;
+  const H = 1024;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Grund: oben tiefes Blau-Schwarz, zum Horizont etwas heller
+  const base = g.createLinearGradient(0, 0, 0, H);
+  base.addColorStop(0, '#03050b');
+  base.addColorStop(0.45, '#080d1c');
+  base.addColorStop(0.62, '#0d1328');
+  base.addColorStop(1, '#04060c');
+  g.fillStyle = base;
+  g.fillRect(0, 0, W, H);
+  // Nebel: weiche Farbwolken (violett, türkis, blau), über den Rand fortgesetzt
+  g.globalCompositeOperation = 'lighter';
+  const neb = [
+    [0.18, 0.42, 420, '120,70,200', 0.22],
+    [0.3, 0.36, 300, '46,196,176', 0.12],
+    [0.62, 0.5, 520, '70,90,220', 0.18],
+    [0.78, 0.4, 360, '200,80,170', 0.14],
+    [0.92, 0.55, 300, '46,150,220', 0.12],
+    [0.48, 0.6, 260, '150,90,230', 0.1],
+  ];
+  for (const [fx, fy, r, rgb, a] of neb) {
+    for (const dx of [-W, 0, W]) {
+      for (let k = 0; k < 5; k++) {
+        const x = fx * W + dx + (rnd() - 0.5) * r * 0.8;
+        const y = fy * H + (rnd() - 0.5) * r * 0.35;
+        const rr = r * (0.45 + rnd() * 0.6);
+        const grd = g.createRadialGradient(x, y, 0, x, y, rr);
+        grd.addColorStop(0, `rgba(${rgb},${a})`);
+        grd.addColorStop(1, `rgba(${rgb},0)`);
+        g.fillStyle = grd;
+        g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+      }
+    }
+  }
+  // ganz feiner Sternenstaub (die eigentlichen Sterne sind scharfe Punkte, siehe starField)
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = `rgba(220,230,255,${0.08 + rnd() * 0.18})`;
+    g.fillRect(rnd() * W, rnd() * H, 1, 1);
+  }
+  g.globalCompositeOperation = 'source-over';
+  spaceTexture = new THREE.CanvasTexture(c);
+  spaceTexture.mapping = THREE.EquirectangularReflectionMapping;
+  spaceTexture.colorSpace = THREE.SRGBColorSpace;
+  return spaceTexture;
+}
+
+// Sterne als scharfe Punkte (bildschirmgroß, unabhängig von der Entfernung)
+function starField() {
+  const group = new THREE.Group();
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const [count, size, bright] of [
+    [2600, 1.2, 0.55],
+    [700, 1.8, 0.8],
+    [110, 2.6, 1.0],
+  ]) {
+    const pos = new Float32Array(count * 3);
+    const colr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      // gleichmäßig auf einer Kugel, nicht zu tief unter dem Horizont
+      const u = rnd() * 2 - 1;
+      const y = u < -0.35 ? -0.35 - rnd() * 0.3 : u;
+      const th = rnd() * Math.PI * 2;
+      const r = Math.sqrt(1 - y * y);
+      pos.set([Math.cos(th) * r * 300, y * 300, Math.sin(th) * r * 300], i * 3);
+      const t = rnd();
+      const c = t < 0.15 ? [0.7, 0.8, 1] : t > 0.93 ? [1, 0.86, 0.75] : [0.92, 0.95, 1];
+      const k = bright * (0.45 + rnd() * 0.55);
+      colr.set([c[0] * k, c[1] * k, c[2] * k], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+    const mat = new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, fog: false });
+    group.add(new THREE.Points(geo, mat));
+  }
+  group.renderOrder = -2;
+  return group;
+}
+
+// Bodenplatte im Weltraum: dunkle Scheibe mit 1-m-Raster, die zum Rand weich ausläuft
+function spaceGround(size) {
+  const N = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+  grd.addColorStop(0, 'rgba(18,26,42,0.96)');
+  grd.addColorStop(0.55, 'rgba(14,20,34,0.85)');
+  grd.addColorStop(1, 'rgba(10,14,26,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, N, N);
+  const step = N / size;
+  g.save();
+  g.beginPath();
+  g.arc(N / 2, N / 2, N / 2, 0, Math.PI * 2);
+  g.clip();
+  g.strokeStyle = 'rgba(90,120,190,0.2)';
+  g.lineWidth = 1;
+  for (let v = (N / 2) % step; v < N; v += step) {
+    g.beginPath();
+    g.moveTo(v, 0);
+    g.lineTo(v, N);
+    g.moveTo(0, v);
+    g.lineTo(N, v);
+    g.stroke();
+  }
+  g.restore();
+  // Raster zum Rand ausblenden
+  g.globalCompositeOperation = 'destination-in';
+  const fade = g.createRadialGradient(N / 2, N / 2, N * 0.12, N / 2, N / 2, N * 0.46);
+  fade.addColorStop(0, 'rgba(0,0,0,1)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fade;
+  g.fillRect(0, 0, N, N);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.userData.own = true; // gehört genau einem Material → mit ihm freigeben
+  return tex;
+}
+
 // Lichtschein am Boden: läuft weich ins Transparente aus (kein hartes Oval)
 let haloTexture = null;
 function haloGradient() {
@@ -213,7 +345,7 @@ const POT_GREY = '#8a90a2';
 const SOIL = '#3b2f2a';
 const WOOD = '#7a5a3c';
 
-function furnitureParts(type, W, D, H) {
+function furnitureParts(type, W, D, H, it = {}) {
   const p = { body: [], soft: [], glass: [], screen: null, extra: [], glow: [] };
   const extra = (geo, color, kind = 'solid') => p.extra.push({ geo, color, kind });
   const pot = (r, h, color = POT) => {
@@ -233,6 +365,46 @@ function furnitureParts(type, W, D, H) {
       p.body.push(boxGeo(W, H, D * 0.22, 0, H / 2, -D / 2 + D * 0.11));
       for (const s of [-1, 1]) p.body.push(boxGeo(arm, H * 0.72, D, s * (W / 2 - arm / 2), (H * 0.72) / 2, 0));
       p.soft.push(boxGeo(W - arm * 2 - 0.02, 0.12, D * 0.74, 0, seat + 0.06, D * 0.1));
+      break;
+    }
+    case 'solar': {
+      // Solarpanel auf Aufständerung: untere Kante vorn (+z), hinten um die Neigung angehoben
+      const t = Math.max(0, Math.min(90, it.tilt ?? 30)) * DEG;
+      const foot = 0.15;
+      const rise = D * Math.sin(t);
+      const depth = D * Math.cos(t);
+      const cy = foot + rise / 2;
+      const place = (g) => {
+        g.rotateX(t);
+        g.translate(0, cy, 0);
+        return g;
+      };
+      p.body.push(place(boxGeo(W, H, D)));
+      // Zellraster und Alurahmen auf der Oberseite
+      const top = H / 2 + 0.002;
+      const cols = Math.max(2, Math.round(W / 0.17));
+      const rows = Math.max(2, Math.round(D / 0.17));
+      const lines = [];
+      for (let i = 1; i < cols; i++) lines.push(boxGeo(0.006, 0.002, D - 0.04, -W / 2 + (i * W) / cols, top, 0));
+      for (let j = 1; j < rows; j++) lines.push(boxGeo(W - 0.04, 0.002, 0.006, 0, top, -D / 2 + (j * D) / rows));
+      for (const g of lines) extra(place(g), '#7f93b8');
+      for (const [w, d, x, z] of [
+        [W, 0.03, 0, D / 2 - 0.015],
+        [W, 0.03, 0, -D / 2 + 0.015],
+        [0.03, D, W / 2 - 0.015, 0],
+        [0.03, D, -W / 2 + 0.015, 0],
+      ]) {
+        extra(place(boxGeo(w, H + 0.008, d, x, 0, z)), '#c0caf5');
+      }
+      // Gestell: vorne kurze, hinten lange Stützen, Querstreben
+      const lx = W / 2 - Math.min(0.12, W * 0.1);
+      const zf = depth / 2 - 0.06;
+      for (const sx of [-1, 1]) {
+        extra(boxGeo(0.035, foot + 0.02, 0.035, sx * lx, (foot + 0.02) / 2, zf), '#8a90a2');
+        const hb = foot + rise - 0.02;
+        extra(boxGeo(0.035, Math.max(0.03, hb), 0.035, sx * lx, Math.max(0.03, hb) / 2, -zf), '#8a90a2');
+        extra(boxGeo(0.03, 0.03, depth - 0.08, sx * lx, 0.015, 0), '#8a90a2');
+      }
       break;
     }
     case 'sofa_l':
@@ -732,7 +904,7 @@ export class Scene3D {
     container.appendChild(this.renderer.domElement);
 
     this.labelRenderer = new CSS2DRenderer();
-    Object.assign(this.labelRenderer.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+    Object.assign(this.labelRenderer.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '1' });
     container.appendChild(this.labelRenderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -798,8 +970,14 @@ export class Scene3D {
 
   _applyThemeBasics() {
     const t = this.theme;
-    this.scene.background = col(t.background);
-    this.scene.fog = this.opts.theme === 'neon' ? new THREE.Fog(t.background, 35, 120) : null;
+    const space = this.opts.theme === 'neon';
+    this.scene.background = space ? spaceBackground() : col(t.background);
+    if (space && !this._stars) {
+      this._stars = starField();
+      this.scene.add(this._stars);
+    }
+    if (this._stars) this._stars.visible = space;
+    this.scene.fog = null;
     this.ambient.intensity = t.ambient;
     this.hemi.intensity = t.hemi;
     this.renderer.toneMappingExposure = t.exposure ?? 1;
@@ -849,7 +1027,7 @@ export class Scene3D {
     const dt = Math.min(0.1, rawDt);
     // Dynamische Auflösung: ruckelt es beim Drehen/Animieren dauerhaft (> 40 ms je Bild),
     // wird die Renderauflösung stufenweise gesenkt (nur bei „auto“, nie unter 0,75)
-    if (this._continuous && this.opts.quality === 'auto') {
+    if (this._continuous && this.opts.quality === 'auto' && !this._camAnim && !this._flash) {
       this._slow = rawDt > 0.04 ? this._slow + 1 : Math.max(0, this._slow - 2);
       if (this._slow > 24 && this._ratio > 0.76) {
         this._slow = 0;
@@ -863,6 +1041,7 @@ export class Scene3D {
     const animating = this._animate(dt);
     if (this._needsRender || controlsMoving || animating) {
       this._needsRender = false;
+      if (this._stars) this._stars.position.copy(this.camera.position);
       if (this.composer) this.composer.render();
       else this.renderer.render(this.scene, this.camera);
       this.labelRenderer.render(this.scene, this.camera);
@@ -919,7 +1098,12 @@ export class Scene3D {
   _disposeObj(obj) {
     obj.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => !m.userData.shared && m.dispose());
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+          if (m.map?.userData.own) m.map.dispose();
+          if (!m.userData.shared) m.dispose();
+        });
+      }
       if (o.isCSS2DObject) o.element.remove();
     });
   }
@@ -927,9 +1111,10 @@ export class Scene3D {
   _disposeRoot() {
     clearTimeout(this._batchT);
     this._flash = null;
+    this._flashMat = null;
     this.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.map?.userData.own && m.map.dispose(), m.dispose()));
       if (o.isCSS2DObject) o.element.remove();
     });
     this.root.clear();
@@ -1088,17 +1273,22 @@ export class Scene3D {
       this._disposeObj(this._ground);
     }
     const g = new THREE.Group();
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxY - minY), new THREE.MeshStandardMaterial({ color: this.theme.ground, roughness: 1 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set((minX + maxX) / 2, base - 0.012, (minY + maxY) / 2);
-    g.add(ground);
     if (this.opts.theme === 'neon') {
-      const size = Math.ceil(Math.max(maxX - minX, maxY - minY));
-      const grid = new THREE.GridHelper(size, size, this.theme.grid, this.theme.grid);
-      grid.position.set((minX + maxX) / 2, base - 0.008, (minY + maxY) / 2);
-      grid.material.transparent = true;
-      grid.material.opacity = 0.35;
-      g.add(grid);
+      // Weltraum: runde Plattform mit Raster, die zum Rand ins All ausläuft
+      const size = Math.ceil(Math.max(maxX - minX, maxY - minY) * 1.5) + 6;
+      const disc = new THREE.Mesh(
+        new THREE.PlaneGeometry(size, size),
+        new THREE.MeshBasicMaterial({ map: spaceGround(size), transparent: true, depthWrite: false }),
+      );
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set((minX + maxX) / 2, base - 0.01, (minY + maxY) / 2);
+      disc.renderOrder = -1;
+      g.add(disc);
+    } else {
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxY - minY), new THREE.MeshStandardMaterial({ color: this.theme.ground, roughness: 1 }));
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set((minX + maxX) / 2, base - 0.012, (minY + maxY) / 2);
+      g.add(ground);
     }
     this._ground = g;
     this.root.add(g);
@@ -1530,7 +1720,7 @@ export class Scene3D {
     const mats = this._materials(it.color || '#8a90a2');
 
     if (it.kind === 'furniture') {
-      const parts = furnitureParts(it.type, it.w, it.d, it.h);
+      const parts = furnitureParts(it.type, it.w, it.d, it.h, it);
       this._addParts(group, parts.body, mats.body, mats.edge, pick);
       this._addParts(group, parts.soft, mats.soft, mats.softEdge, pick);
       if (parts.glass.length) this._addParts(group, parts.glass, this._cached('glass', () => this._glassMat()), null, pick);
@@ -1603,6 +1793,33 @@ export class Scene3D {
         bulbPos.set(0, H - shadeH / 2, 0);
         break;
       }
+      case 'chain': {
+        // Lichterkette: dünnes Kabel entlang der Punkte, Lämpchen alle ~12 cm
+        const pts = it.pts || [];
+        let sx = 0;
+        let sz = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const [ax, az] = pts[i - 1];
+          const [bx, bz] = pts[i];
+          const len = Math.hypot(bx - ax, bz - az);
+          if (len < 0.01) continue;
+          const wire = new THREE.CylinderGeometry(0.004, 0.004, len, 5);
+          wire.rotateZ(Math.PI / 2);
+          wire.rotateY(-Math.atan2(bz - az, bx - ax));
+          wire.translate((ax + bx) / 2, 0.012, (az + bz) / 2);
+          shellGeos.push(wire);
+          const n = Math.max(1, Math.round(len / 0.12));
+          for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+            lampGeos.push(new THREE.SphereGeometry(0.016, 6, 4).translate(ax + ((bx - ax) * k) / n, 0, az + ((bz - az) * k) / n));
+          }
+        }
+        for (const [x, z] of pts) {
+          sx += x;
+          sz += z;
+        }
+        bulbPos.set(sx / Math.max(1, pts.length), 0, sz / Math.max(1, pts.length));
+        break;
+      }
       case 'strip':
         lampGeos.push(boxGeo(W, Math.max(H, 0.01), Math.max(D, 0.01), 0, Math.max(H, 0.01) / 2, 0));
         bulbPos.set(0, 0.15, 0);
@@ -1625,6 +1842,20 @@ export class Scene3D {
       else point.position.y = Math.max(point.position.y, 1.35 - it.z);
       // Strip an der Wand/Möbelrückseite: Licht etwas nach vorn in den Raum
       if (it.type === 'strip') point.position.z += 0.5;
+      // Lichterkette hängt meist an Wand/Decke: Licht ein Stück zur Raummitte ziehen
+      if (it.type === 'chain') {
+        const room = roomAt(floor, [it.x, it.y]);
+        if (room) {
+          const [cx, cy] = centroid(room.points);
+          const a = it.rot * DEG;
+          const dx = cx - it.x;
+          const dy = cy - it.y;
+          const lx = dx * Math.cos(a) + dy * Math.sin(a);
+          const ly = -dx * Math.sin(a) + dy * Math.cos(a);
+          point.position.x += (lx - point.position.x) * 0.45;
+          point.position.z += (ly - point.position.z) * 0.45;
+        }
+      }
       group.add(point);
       group.userData.hasPointLight = true;
     }
@@ -1638,7 +1869,7 @@ export class Scene3D {
       blending: THREE.AdditiveBlending,
     });
     const ceilingLike = ['ceiling', 'pendant', 'spot'].includes(it.type);
-    const haloR = it.type === 'strip' ? Math.max(0.6, W / 2 + 0.6) : ceilingLike ? 2.4 : 1.3;
+    const haloR = it.type === 'strip' ? Math.max(0.6, W / 2 + 0.6) : it.type === 'chain' ? Math.max(W, D) / 2 + 0.8 : ceilingLike ? 2.4 : 1.3;
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMat);
     halo.userData.noBox = true;
     halo.scale.set(haloR, it.type === 'strip' ? 0.9 : haloR, 1);
@@ -1837,7 +2068,7 @@ export class Scene3D {
       const c = new THREE.Color(...info.rgb);
       if (info.on) {
         L.mat.emissive.copy(c);
-        L.mat.emissiveIntensity = (it_isStrip(L.it) ? 0.32 : neon ? 0.42 : 0.5) * info.level;
+        L.mat.emissiveIntensity = (L.it.type === 'chain' ? 0.85 : it_isStrip(L.it) ? 0.32 : neon ? 0.42 : 0.5) * info.level;
         L.mat.color.copy(c).multiplyScalar(0.6);
       } else {
         L.mat.emissive.setRGB(0, 0, 0);
@@ -1908,9 +2139,13 @@ export class Scene3D {
     let busy = false;
     const k = Math.min(1, dt * 7);
     if (this._camAnim) {
+      // zeitbasiert (nicht über dt): das erste Bild nach einer Pause hätte sonst einen Sprung
       const A = this._camAnim;
-      A.t = Math.min(1, A.t + dt / 0.65);
-      const e = 1 - Math.pow(1 - A.t, 3);
+      const now = performance.now();
+      A.t0 ??= now;
+      A.t = Math.min(1, (now - A.t0) / 750);
+      // weich an- und auslaufen (easeInOutCubic)
+      const e = A.t < 0.5 ? 4 * A.t * A.t * A.t : 1 - Math.pow(-2 * A.t + 2, 3) / 2;
       this.camera.position.lerpVectors(A.fp, A.tp, e);
       this.controls.target.lerpVectors(A.ft, A.tt, e);
       if (A.t >= 1) this._camAnim = null;
@@ -1919,11 +2154,10 @@ export class Scene3D {
     if (this._flash) {
       const F = this._flash;
       F.t += dt;
-      F.line.material.opacity = Math.max(0, 1 - Math.max(0, F.t - 0.5) / 1.1);
-      if (F.t > 1.6) {
+      F.line.material.opacity = Math.max(0, 1 - Math.max(0, F.t - 0.6) / 1.1);
+      if (F.t > 1.7) {
         this.root.remove(F.line);
         F.line.geometry.dispose();
-        F.line.material.dispose();
         this._flash = null;
       }
       busy = true;
@@ -1977,7 +2211,7 @@ export class Scene3D {
     const pos =
       view === 'top' ? new THREE.Vector3(cx, base + dist * 1.05, cz + 0.01) : new THREE.Vector3(cx - dist * 0.42, base + dist * 0.78, cz + dist * 0.62);
     this.camera.near = Math.max(0.05, dist / 200);
-    this.camera.far = dist * 20;
+    this.camera.far = Math.max(dist * 20, 700);
     this.camera.updateProjectionMatrix();
     this._moveCamera(pos, target, animate);
     this._fitted = true;
@@ -2024,12 +2258,12 @@ export class Scene3D {
     if (this._flash) {
       this.root.remove(this._flash.line);
       this._flash.line.geometry.dispose();
-      this._flash.line.material.dispose();
     }
-    const line = new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(room.points.map(([x, y]) => new THREE.Vector3(x, elev + 0.03, y))),
-      new THREE.LineBasicMaterial({ color: 0x2ec4b0, transparent: true, opacity: 1 }),
-    );
+    // ein Material für alle Aufleuchter: kein Shader-Kompilieren beim Klick (sonst Ruckler)
+    this._flashMat ||= new THREE.LineBasicMaterial({ color: 0x2ec4b0, transparent: true, opacity: 1 });
+    this._flashMat.opacity = 1;
+    const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(room.points.map(([x, y]) => new THREE.Vector3(x, elev + 0.03, y))), this._flashMat);
+    line.userData.keepMat = true;
     this.root.add(line);
     this._flash = { line, t: 0 };
   }

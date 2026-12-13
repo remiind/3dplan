@@ -4,10 +4,13 @@ import { baseStyles, installFonts } from './theme.js';
 import { icon } from './icons.js';
 import { onThumbnails, requestThumbnails, thumbnail } from './thumbnails.js';
 import './roombar.js';
+import './roompanel.js';
 import {
   CATALOG,
   CATEGORIES,
   ROOM_KINDS,
+  chainLength,
+  chainNormalize,
   isOutdoor,
   roomKind,
   ENTITY_DOMAINS,
@@ -76,6 +79,7 @@ export class Plan3DPanel extends LitElement {
     _libQuery: { state: true },
     _thumbRev: { state: true },
     _focusRoom: { state: true },
+    _roomPanel: { state: true },
   };
 
   constructor() {
@@ -128,7 +132,7 @@ export class Plan3DPanel extends LitElement {
       const old = changed.get('hass');
       const h = this.hass;
       if (old && h && old.areas === h.areas && old.entities === h.entities && old.devices === h.devices && old.user === h.user) {
-        for (const el of this.renderRoot.querySelectorAll('p3d-plan2d, p3d-view3d, p3d-entity-picker, p3d-roombar')) el.hass = h;
+        for (const el of this.renderRoot.querySelectorAll('p3d-plan2d, p3d-view3d, p3d-entity-picker, p3d-roombar, p3d-roompanel')) el.hass = h;
         return false;
       }
     }
@@ -609,9 +613,33 @@ export class Plan3DPanel extends LitElement {
       this._selection = { type: target.type, id: target.id };
       return;
     }
-    if (!target.entity) return;
+    // Raum angetippt (oder Möbel ohne Entität darin) → Raum-Steuerung rechts öffnen
+    const roomOf = () => {
+      if (target.type === 'room') return target.id;
+      for (const f of this._plan.floors) {
+        const it = f.items.find((i) => i.id === target.id);
+        if (it) return f.rooms.find((r) => pointInPolygon([it.x, it.y], r.points))?.id || null;
+      }
+      return null;
+    };
+    if (target.type === 'room' || !target.entity) {
+      const id = roomOf();
+      if (id) this._roomPanel = id;
+      return;
+    }
     if (mode === 'hold' || !canToggle(target.entity)) moreInfo(this, target.entity);
     else activate(this.hass, target.entity);
+  }
+
+  _renderRoomPanel() {
+    if (!this._roomPanel || !this._plan) return nothing;
+    for (const f of this._plan.floors) {
+      const room = f.rooms.find((r) => r.id === this._roomPanel);
+      if (room) {
+        return html`<p3d-roompanel class="roompanel" .hass=${this.hass} .floor=${f} .room=${room} @close=${() => (this._roomPanel = null)}></p3d-roompanel>`;
+      }
+    }
+    return nothing;
   }
 
   // ---- Dialoge -----------------------------------------------------------
@@ -658,7 +686,7 @@ export class Plan3DPanel extends LitElement {
         <div class="body">
           ${editing ? this._renderLeft() : nothing}
           <main class="view-${this._view}">${this._renderMain(theme)}</main>
-          ${editing ? this._renderRight() : nothing}
+          ${editing ? this._renderRight() : this._renderRoomPanel()}
         </div>
         ${this._dialog ? this._renderDialog() : nothing}
         ${this._toast ? html`<div class="toast">${this._toast}</div>` : nothing}
@@ -760,6 +788,8 @@ export class Plan3DPanel extends LitElement {
   async _onFocusRoom(e) {
     const room = e.detail.room;
     this._focusRoom = room?.id || null;
+    const editing = this._canEdit && (this._view === 'edit' || this._view === 'split');
+    if (!editing) this._roomPanel = room?.id || null;
     if (room) {
       const floor = this._plan.floors.find((f) => f.rooms.some((r) => r.id === room.id));
       const all = this._view === '3d' && this._allFloors3d;
@@ -1043,6 +1073,9 @@ export class Plan3DPanel extends LitElement {
             const n = catalogEntry(e.target.value);
             if (it.name === c.label) it.name = n.label;
             Object.assign(it, { type: n.type, w: n.w, d: n.d, h: n.h, color: n.color });
+            if (n.type === 'chain' && !it.pts) it.pts = [[-1, -0.5], [1, -0.5], [1, 0.5]];
+            if (n.tilt !== undefined) it.tilt ??= n.tilt;
+            else delete it.tilt;
             if (n.z === null) it.z = round(Math.max(0, floor.wall_height - n.h - 0.01));
             else if (n.z !== undefined) it.z = n.z;
             this._changed();
@@ -1060,11 +1093,29 @@ export class Plan3DPanel extends LitElement {
       </section>
       <section>
         <h4>Maße</h4>
-        <div class="grid3">
-          ${this._num('Breite', it, 'w', { min: 0.02, max: 50 })}
-          ${this._num('Tiefe', it, 'd', { min: 0.01, max: 50 })}
-          ${this._num('Höhe', it, 'h', { min: 0.005, max: 10 })}
-        </div>
+        ${it.type === 'chain'
+          ? html`<div class="muted small">Länge ${chainLength(it).toFixed(2)} m · ${it.pts.length} Punkte. Punkte im Plan ziehen, Mittelpunkte klicken = neuer Knick.</div>
+              <div class="pts">
+                ${it.pts.map(
+                  (p, i) => html`<div class="pt chainpt">
+                    <span class="muted">${i + 1}</span>
+                    <span class="muted small">${p[0].toFixed(2)} / ${p[1].toFixed(2)}</span>
+                    <button class="btn ghost icon-btn" title="Punkt entfernen" ?disabled=${it.pts.length <= 2} @click=${() => {
+                      it.pts.splice(i, 1);
+                      chainNormalize(it);
+                      this._changed();
+                    }}>${icon('close', 14)}</button>
+                  </div>`,
+                )}
+              </div>`
+          : html`<div class="grid3">
+              ${this._num('Breite', it, 'w', { min: 0.02, max: 50 })}
+              ${this._num('Tiefe', it, 'd', { min: 0.01, max: 50 })}
+              ${this._num('Höhe', it, 'h', { min: 0.005, max: 10 })}
+            </div>`}
+        ${it.tilt !== undefined
+          ? this._num('Neigung', it, 'tilt', { step: 5, min: 0, max: 90, unit: '°', digits: 0 })
+          : nothing}
         <div class="grid3">
           ${this._num('Höhe im Raum', it, 'z', { min: -1, max: 20 })}
           ${this._num('X', it, 'x', {})}
@@ -1433,6 +1484,20 @@ export class Plan3DPanel extends LitElement {
         color: var(--p3d-muted);
         background: var(--p3d-head-line);
       }
+      p3d-roompanel.roompanel {
+        width: 330px;
+        flex: none;
+        border-left: 1px solid var(--p3d-border);
+      }
+      .narrow p3d-roompanel.roompanel {
+        position: absolute;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        z-index: 12;
+        width: min(330px, 92vw);
+        box-shadow: 0 0 30px rgba(0, 0, 0, 0.45);
+      }
       p3d-roombar {
         flex: none;
         background: var(--p3d-panel);
@@ -1759,6 +1824,9 @@ export class Plan3DPanel extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 4px;
+      }
+      .pt.chainpt {
+        grid-template-columns: 18px 1fr 34px;
       }
       .pt {
         display: grid;

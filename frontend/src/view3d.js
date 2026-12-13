@@ -22,6 +22,7 @@ export class View3D extends LitElement {
       display: block;
       position: relative;
       overflow: hidden;
+      isolation: isolate;
       background: #0d1119;
     }
     .stage {

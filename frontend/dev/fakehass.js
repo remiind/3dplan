@@ -7,6 +7,9 @@ export function makeHass(onUpdate) {
   const states = {
     'light.wohnzimmer_decke': st('light.wohnzimmer_decke', 'on', { friendly_name: 'Wohnzimmer Decke', brightness: 200, color_temp_kelvin: 2900 }),
     'light.wohnzimmer_strip': st('light.wohnzimmer_strip', 'on', { friendly_name: 'TV Strip', brightness: 255, rgb_color: [187, 154, 247] }),
+    'light.lichterkette': st('light.lichterkette', 'on', { friendly_name: 'Lichterkette', brightness: 230, rgb_color: [255, 110, 200] }),
+    'sensor.wohnzimmer_feuchte': st('sensor.wohnzimmer_feuchte', '47', { friendly_name: 'Wohnzimmer Luftfeuchte', unit_of_measurement: '%', device_class: 'humidity' }),
+    'sensor.wohnzimmer_co2': st('sensor.wohnzimmer_co2', '612', { friendly_name: 'Wohnzimmer CO2', unit_of_measurement: 'ppm', device_class: 'carbon_dioxide' }),
     'light.stehlampe': st('light.stehlampe', 'off', { friendly_name: 'Stehlampe' }),
     'light.raum_kuche_iotlightstripkuechenboden': st('light.raum_kuche_iotlightstripkuechenboden', 'on', { friendly_name: 'Küchenboden', brightness: 180, rgb_color: [255, 120, 40] }),
     'light.raum_bad_gruppe_bad': st('light.raum_bad_gruppe_bad', 'off', { friendly_name: 'Gruppe Bad' }),
@@ -20,7 +23,7 @@ export function makeHass(onUpdate) {
     'cover.rollo_wohnzimmer': st('cover.rollo_wohnzimmer', 'open', { friendly_name: 'Rollo Wohnzimmer', current_position: 35 }),
     'cover.rollo_kueche': st('cover.rollo_kueche', 'closed', { friendly_name: 'Rollo Küche', current_position: 0 }),
     'binary_sensor.haustuer': st('binary_sensor.haustuer', 'on', { friendly_name: 'Haustür', device_class: 'door' }),
-    'media_player.echo_wohnzimmer': st('media_player.echo_wohnzimmer', 'playing', { friendly_name: 'Echo Wohnzimmer' }),
+    'media_player.echo_wohnzimmer': st('media_player.echo_wohnzimmer', 'playing', { friendly_name: 'Echo Wohnzimmer', media_artist: 'Daft Punk', media_title: 'Get Lucky', volume_level: 0.35 }),
     'climate.heizung_wohnzimmer': st('climate.heizung_wohnzimmer', 'heat', { friendly_name: 'Heizung Wohnzimmer', hvac_action: 'heating', current_temperature: 21.4 }),
     'remote.raum_wohnzimmer_iotfernseher': st('remote.raum_wohnzimmer_iotfernseher', 'on', { friendly_name: 'Fernseher' }),
   };
@@ -35,6 +38,8 @@ export function makeHass(onUpdate) {
     'light.stehlampe': { entity_id: 'light.stehlampe', area_id: 'wohnzimmer' },
     'binary_sensor.iotpresencewohnzimmer': { entity_id: 'binary_sensor.iotpresencewohnzimmer', area_id: 'wohnzimmer' },
     'sensor.wohnzimmer_temperatur': { entity_id: 'sensor.wohnzimmer_temperatur', area_id: 'wohnzimmer' },
+    'sensor.wohnzimmer_feuchte': { entity_id: 'sensor.wohnzimmer_feuchte', area_id: 'wohnzimmer' },
+    'sensor.wohnzimmer_co2': { entity_id: 'sensor.wohnzimmer_co2', area_id: 'wohnzimmer' },
   };
   const hass = {
     states, areas, entities, devices: {},
@@ -153,6 +158,9 @@ export function samplePlan() {
         it({ id: 't_grill', kind: 'furniture', type: 'gas_grill', name: 'Gasgrill', x: 4.2, y: 10.0, w: 1.25, d: 0.55, h: 1.15, rot: 180, color: '#1f2335' }),
         it({ id: 't_tisch', kind: 'furniture', type: 'round_table', name: 'Terrassentisch', x: 1.6, y: 9.5, w: 1.1, d: 1.1, h: 0.75, color: '#c49a6c' }),
         it({ id: 't_palme', kind: 'furniture', type: 'palm', name: 'Palme', x: 0.5, y: 10.1, w: 0.9, d: 0.9, h: 1.7, color: '#9ece6a' }),
+        it({ id: 'l_chain', kind: 'light', type: 'chain', name: 'Lichterkette', x: 1.05, y: 0.8, w: 1.9, d: 1.4, h: 0.03, z: 2.2, color: '#d8dce8', glow: '#ffd9a0', entity: 'light.lichterkette', pts: [[-0.95, 0.7], [-0.95, -0.7], [0.95, -0.7]] }),
+        it({ id: 't_pv1', kind: 'furniture', type: 'solar', name: 'PV 1', x: 2.4, y: 10.05, w: 1.75, d: 1.13, h: 0.04, color: '#1e3a6e', tilt: 30 }),
+        it({ id: 't_pv2', kind: 'furniture', type: 'solar', name: 'PV 2', x: 4.25, y: 10.05, w: 1.75, d: 1.13, h: 0.04, color: '#1e3a6e', tilt: 30 }),
         it({ id: 's_temp', kind: 'sensor', type: 'climate', name: 'Temperatur', x: 0.15, y: 1.0, w: 0.08, d: 0.08, h: 0.08, z: 1.5, color: '#ff9e64', show: 'value', entity: 'sensor.wohnzimmer_temperatur' }),
       ],
     }],

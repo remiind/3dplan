@@ -19,6 +19,7 @@ frontend/src/               Quellcode des Frontends (Lit + three.js, esbuild)
   panel.js                  <plan3d-panel>: Panel mit Editor/Split/3D/Live, Undo, Autosave
   card.js                   <plan3d-card> + <plan3d-card-editor>
   roombar.js                <p3d-roombar>: Raumleiste (Chips, Lampen/Anwesenheit), Event focus-room
+  roompanel.js              <p3d-roompanel>: Raum-Steuerung (roomEntities, Lampen/Rollos/Klima/Medien/Schalter/Sensoren)
   thumbnails.js             Vorschaubilder der Bibliothek (Offscreen-Renderer, nutzt die Bau-Methoden von Scene3D)
   neonplan.js               Import von NeonPlan 3D (Export, Vollbackup, .storage) → 3DPlan-Plan
   entity-picker.js, icons.js, theme.js
@@ -76,6 +77,15 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 
 - `<p3d-roombar>` (Panel unter der Kopfzeile, Karte mit `rooms: true`): Chips je Raum der gezeigten Etage(n), Lampen-an-Zähler und Anwesenheitspunkt, eigener hass-Filter. Event `focus-room` → Panel/Karte wechseln ggf. die Etage und rufen `focusRoom(room)` an `p3d-plan2d` (animierter Ausschnitt `_animateView`, Raum blitzt türkis auf) und `p3d-view3d` → `Scene3D.focusRoom` (Kamerafahrt `_camAnim` 0,65 s, Blickrichtung bleibt, nicht flacher als ~38°, Konturlinie blitzt auf). `null` = ganzer Plan. Benutzer-Eingriff (`controls` start) bricht die Fahrt ab.
 
+## 0.9.0: Weltraum, Lichterkette, Solar, Raum-Steuerung
+
+- **Weltraum** (nur Neon): `scene.background` = `spaceBackground()` (Equirect-Canvas 2048×1024: Verlauf + Nebel, nur feiner Staub), Sterne als scharfe `THREE.Points` (`starField()`, 3 Größen, `sizeAttenuation:false`, folgen der Kamera → unendlich weit), keine Fog mehr; Boden = `spaceGround(size)` (Scheibe mit 1-m-Raster, läuft radial aus; Textur `userData.own` → wird mit dem Material freigegeben). `camera.far` ≥ 700 (Sterne bei r = 300).
+- **Balkongeländer** mit Toleranz: Wände parallel im Abstand ≤ halbe Wandstärke + 30 cm decken die Balkonkante ab; Geländerenden in einer Querwand werden bis zur Wandoberfläche gekürzt.
+- **Lichterkette** `type:'chain'` (kind light): `it.pts` = Punkte relativ zur Mitte vor der Drehung; `chainWorld`, `chainNormalize` (nach dem Ziehen: Mitte neu, `w/d` = Hülle), `chainLength` in model.js. 2D: Linienzug mit Lämpchen, Griffe `cvertex`/`cmid` (Punkt ziehen, Mitte = neuer Knick), Punkte löschen im Panel. 3D: Kabel + Kugeln alle 12 cm (Emissive 0,85), Lichtquelle in der Kettenmitte, 45 % zur Raummitte gezogen.
+- **Solarpanel** `type:'solar'` mit `it.tilt` (Grad, Katalogfeld `tilt` → `newItem`/`normalizePlan`/Typwechsel; Panel-Feld „Neigung“). `furnitureParts(type, W, D, H, it)` bekommt jetzt das Objekt. Vorderkante (+z) 15 cm hoch, hinten um `D·sin(tilt)` höher, Zellraster + Alurahmen als `extra`, Gestell; 2D-Draufsicht um `cos(tilt)` verkürzt, Vorderkante gelb.
+- **Flüssiger Raum-Zoom**: Kamerafahrt zeitbasiert (`performance.now`, 750 ms, easeInOutCubic) statt über `dt` (erstes Bild nach Pause sprang); keine dynamische Auflösungsänderung während Fahrt/Aufleuchten; ein gemeinsames Material fürs Aufleuchten (kein Shader-Kompilieren beim Klick). 2D: `_animateView` setzt während der Fahrt nur das `transform` von `g.world` (kein Lit-Neuaufbau je Bild), am Ende einmal `_view`.
+- **Raum-Steuerung** `<p3d-roompanel>`: Panel (3D/Live bzw. ohne Bearbeitungsrecht) rechts angedockt, Karte als Overlay (`overlay`, Option `room_panel`, Standard an). Öffnet bei Antippen eines Raums, eines Möbels ohne Entität (→ dessen Raum) oder eines Raum-Chips. `roomEntities(hass, floor, room)`: Objekte im Raum (+ `cover`), Fenster/Türen am Rand (`roomsOfOpening`), `presence`/`cover` des Raums, Entitäten des HA-Bereichs (ohne `entity_category`). Gruppen: Kennzahlen (temperature/humidity/carbon_dioxide/illuminance, sonst `current_temperature` des Thermostats), Licht (Umschalter, Helligkeit `brightness_pct`, „alle an/aus“), Rollos (▲■▼ + Position), Klima (±`target_temp_step`), Medien (Play/Pause, Lautstärke), Schalter/Lüfter/Schlösser, Fenster & Türen, übrige Sensoren. Name ohne vorangestellten Raumnamen. Eigener hass-Filter auf die Raum-Entitäten. CSS2D-Beschriftungen liegen in einem eigenen Stapelkontext (`zIndex:1`, `isolation:isolate` an `p3d-view3d`), sonst überdecken sie Overlays.
+
 ## Stolpersteine (gelernt)
 
 - Panel-Höhe (0.3.1): HA gibt dem Custom-Panel keine feste Höhe, `height:100%` greift nicht. Ohne feste Höhe wächst das Panel mit der Objektliste links, und Plan und 3D landen unten außerhalb des Bildschirms. Deshalb `.app { height: 100dvh }`. Testseite mit `?autoheight` stellt das nach.
@@ -86,4 +96,4 @@ Format aus dem öffentlichen Repo Mastershort/neonplan3d (`custom_components/neo
 - Kantenglättung: Mit EffectComposer (Bloom) greift das `antialias` des Renderers nicht → eigenes `WebGLRenderTarget` mit `samples: 4` (high: 8) an den Composer geben.
 - Weniger Linien (0.3.0): Wände bekommen keine EdgesGeometry mehr, sondern nur die Oberkanten beider Wandseiten (`_wallTopOutline`, an Ecken verlängert/gekürzt, an T-Stößen gekürzt, freie Enden mit Querlinie). Flächen haben stattdessen Verläufe (Vertex-Farben für Wände/Möbel, radiale Canvas-Textur für Böden). Möbelkonturen über `plan.settings.outlines` (off|subtle|strong), bunte Böden über `plan.settings.colored_floors` (Standard aus; wirkt in 3D und Live, der Editor bleibt farbig).
 - Einpassen nutzt `viewBounds` (Räume + Objekte bis 1,5 m daneben), nicht `floorBounds` – sonst ziehen Ausreißer aus Importen oder große Lagepläne den Ausschnitt weg. Der 2D-Editor passt bei Größenänderung neu ein, bis der Nutzer selbst zoomt/verschiebt (`_userView`).
-- Licht in 3D nicht zu hell: Raum-Emissive und PointLight-Intensität sind bewusst niedrig, der Bloom macht den Rest.
+- Licht: siehe 0.8.1 (Leuchten schwach, Raumlicht kräftig).

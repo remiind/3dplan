@@ -113,6 +113,9 @@ export const CATALOG = [
   { type: 'vase', kind: 'furniture', cats: ['decor'], label: 'Vase', w: 0.18, d: 0.18, h: 0.4, z: 0.75, color: '#bb9af7' },
   { type: 'picture', kind: 'furniture', cats: ['decor', 'living', 'bedroom'], label: 'Wandbild', w: 0.8, d: 0.03, h: 0.6, z: 1.3, color: '#7aa2f7' },
 
+  // Solarpanel: Neigung in Grad (tilt), Front (untere Kante) zeigt bei rot=0 nach +y
+  { type: 'solar', kind: 'furniture', cats: ['sensor', 'decor'], label: 'Solarpanel', w: 1.75, d: 1.13, h: 0.04, z: 0, color: '#1e3a6e', tilt: 30 },
+
   // Smart Speaker (Ring leuchtet, wenn der Mediaplayer spielt)
   { type: 'echo_dot3', kind: 'furniture', cats: ['sensor', 'living', 'bedroom', 'kitchen', 'office'], label: 'Echo Dot (3. Gen)', w: 0.1, d: 0.1, h: 0.043, z: 0.75, color: '#3b4261', glow: '#2ac3de' },
   { type: 'echo_dot4', kind: 'furniture', cats: ['sensor', 'living', 'bedroom', 'kitchen', 'office'], label: 'Echo Dot (4./5. Gen)', w: 0.1, d: 0.1, h: 0.09, z: 0.75, color: '#3b4261', glow: '#2ac3de' },
@@ -126,6 +129,7 @@ export const CATALOG = [
   { type: 'floor_lamp', kind: 'light', cats: ['light'], label: 'Stehlampe', w: 0.35, d: 0.35, h: 1.6, z: 0, color: '#d8dce8' },
   { type: 'table_lamp', kind: 'light', cats: ['light'], label: 'Tischlampe', w: 0.25, d: 0.25, h: 0.45, z: 0.75, color: '#d8dce8' },
   { type: 'strip', kind: 'light', cats: ['light'], label: 'LED-Strip', w: 2.0, d: 0.03, h: 0.02, z: 0.05, color: '#d8dce8' },
+  { type: 'chain', kind: 'light', cats: ['light', 'decor'], label: 'LED-Lichterkette', w: 2.0, d: 1.0, h: 0.03, z: 2.2, color: '#d8dce8' },
   { type: 'bulb', kind: 'light', cats: ['light'], label: 'Hue Bloom / Akzent', w: 0.15, d: 0.15, h: 0.15, z: 0, color: '#d8dce8' },
 
   // Öffnungen (z = Brüstungshöhe)
@@ -231,6 +235,15 @@ export function newItem(type, x, y, floor) {
   if (c.kind === 'window') Object.assign(item, { open_style: c.type === 'window_tall' ? 'swing' : 'tilt', hinge: 'left', invert: false, cover: null });
   if (c.kind === 'door') Object.assign(item, { hinge: 'left', invert: false });
   if (c.kind === 'light') item.glow = '#ffd9a0';
+  if (c.type === 'chain') {
+    // Lichterkette ums Eck: Punkte relativ zur Mitte (vor der Drehung), Standard = L-Form
+    item.pts = [
+      [-1, -0.5],
+      [1, -0.5],
+      [1, 0.5],
+    ];
+  }
+  if (c.tilt !== undefined) item.tilt = c.tilt;
   if (c.kind === 'sensor') item.show = c.show || 'dot';
   return item;
 }
@@ -261,9 +274,42 @@ export function normalizePlan(plan) {
       it.kind ||= c.kind;
       for (const k of ['x', 'y', 'w', 'd', 'h', 'z', 'rot']) it[k] = num(it[k], k === 'z' ? c.z ?? 0 : c[k] ?? 0);
       it.color ||= c.color;
+      if (it.type === 'chain' && !(Array.isArray(it.pts) && it.pts.length >= 2)) it.pts = [[-it.w / 2, 0], [it.w / 2, 0]];
+      if (c.tilt !== undefined) it.tilt = num(it.tilt, c.tilt);
     }
   }
   return p;
+}
+
+/** Punkte einer Lichterkette in Plan-Koordinaten. */
+export function chainWorld(it) {
+  const a = (it.rot * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return (it.pts || []).map(([x, y]) => [it.x + x * c - y * s, it.y + x * s + y * c]);
+}
+
+/** Lichterkette neu zentrieren (Mitte = Mitte der Punkte) und Breite/Tiefe aus den Punkten setzen. */
+export function chainNormalize(it) {
+  if (!it.pts?.length) return;
+  const xs = it.pts.map((p) => p[0]);
+  const ys = it.pts.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  it.pts = it.pts.map(([x, y]) => [round(x - cx), round(y - cy)]);
+  const a = (it.rot * Math.PI) / 180;
+  it.x = round(it.x + cx * Math.cos(a) - cy * Math.sin(a));
+  it.y = round(it.y + cx * Math.sin(a) + cy * Math.cos(a));
+  it.w = round(Math.max(0.05, Math.max(...xs) - Math.min(...xs)));
+  it.d = round(Math.max(0.05, Math.max(...ys) - Math.min(...ys)));
+}
+
+/** Länge einer Lichterkette in Metern. */
+export function chainLength(it) {
+  let l = 0;
+  const p = it.pts || [];
+  for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+  return l;
 }
 
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -400,23 +446,57 @@ export function deriveWalls(floor) {
   return walls;
 }
 
-/** Geländer der Balkone: deren Kanten, soweit dort keine Wand eines Innenraums steht. */
+/**
+ * Geländer der Balkone: deren Kanten ohne die Stücke, an denen eine Hauswand verläuft.
+ * Mit Toleranz: der Balkon darf an der Wandmitte oder an der Außenseite der Wand gezeichnet sein
+ * (parallel, Abstand bis halbe Wandstärke + 30 cm). Enden, die auf eine Wand treffen, werden
+ * bis zur Wandoberfläche gekürzt.
+ */
 export function deriveRailings(floor) {
   const balconies = floor.rooms.filter((r) => roomKind(r).railing);
   if (!balconies.length) return [];
-  const walls = edgeLines(floor.rooms.filter((r) => !isOutdoor(r)));
+  const walls = deriveWalls(floor);
+  const half = (floor.wall_thickness || 0.12) / 2;
+  const tol = half + 0.3;
   const res = [];
-  for (const [key, { dir, offset, spans }] of edgeLines(balconies)) {
-    const covered = walls.has(key) ? mergeSpans(walls.get(key).spans) : [];
-    for (const [s1, s2] of mergeSpans(spans)) {
-      // freie Teilstücke = Kante minus Wandstücke
-      let cur = s1;
-      for (const [c1, c2] of covered) {
-        if (c2 <= cur || c1 >= s2) continue;
-        if (c1 > cur + 0.05) res.push(spanToSegment(dir, offset, [cur, c1]));
+  for (const { dir, offset, spans } of edgeLines(balconies).values()) {
+    for (const span of mergeSpans(spans)) {
+      const seg = spanToSegment(dir, offset, span);
+      const len = span[1] - span[0];
+      // abgedeckte Bereiche (0..len) durch parallele Wände in der Nähe
+      const cover = [];
+      for (const w of walls) {
+        const cross = Math.abs(dir[0] * w.dir[1] - dir[1] * w.dir[0]);
+        if (cross > 0.05) continue;
+        // seitlicher Abstand der Wand zur Geländerlinie
+        const n = [-dir[1], dir[0]];
+        const dist = Math.abs((w.a[0] - seg.a[0]) * n[0] + (w.a[1] - seg.a[1]) * n[1]);
+        if (dist > tol) continue;
+        const t1 = (w.a[0] - seg.a[0]) * dir[0] + (w.a[1] - seg.a[1]) * dir[1];
+        const t2 = (w.b[0] - seg.a[0]) * dir[0] + (w.b[1] - seg.a[1]) * dir[1];
+        const lo = Math.max(0, Math.min(t1, t2) - 0.02);
+        const hi = Math.min(len, Math.max(t1, t2) + 0.02);
+        if (hi > lo) cover.push([lo, hi]);
+      }
+      let cur = 0;
+      const free = [];
+      for (const [c1, c2] of mergeSpans(cover)) {
+        if (c1 > cur + 0.05) free.push([cur, c1]);
         cur = Math.max(cur, c2);
       }
-      if (s2 > cur + 0.05) res.push(spanToSegment(dir, offset, [cur, s2]));
+      if (len > cur + 0.05) free.push([cur, len]);
+      for (let [f1, f2] of free) {
+        // Enden, die in einer (quer stehenden) Wand stecken, bis zur Wandoberfläche kürzen
+        const at = (t) => [seg.a[0] + dir[0] * t, seg.a[1] + dir[1] * t];
+        const trim = (p) => {
+          let d = Infinity;
+          for (const w of walls) d = Math.min(d, projectToSegment(p, w.a, w.b).dist);
+          return d < half ? half - d : 0;
+        };
+        f1 += trim(at(f1));
+        f2 -= trim(at(f2));
+        if (f2 - f1 > 0.05) res.push({ a: at(f1), b: at(f2), dir });
+      }
     }
   }
   return res;

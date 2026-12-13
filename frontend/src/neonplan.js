@@ -95,6 +95,8 @@ const TYPE_MAP = {
   radiator: ['radiator', 0.12],
   towel_radiator: ['towel_radiator', 0.2],
   piano: ['piano', 0],
+  solar_panel: ['solar', 0],
+  pv_panel: ['solar', 0],
 };
 
 const LIGHTISH = new Set(['light']);

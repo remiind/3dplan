@@ -11,6 +11,7 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 - **Außenbereiche**: Ein Raum kann als Terrasse (Holzdielen), Balkon (Platten, Glasgeländer an den freien Kanten) oder Garten (Rasen) markiert werden (rechts unter „Art“). Außenbereiche haben keine Wände; die Hauswand kommt vom angrenzenden Raum, Terrassentüren sitzen wie gewohnt darin.
 - **Bibliothek** mit Vorschaubild für jedes Objekt (aus denselben 3D-Modellen gerendert), Suche und Kategorien: Wohnzimmer, Schlafzimmer, Küche, Tische, Schränke, Büro, Bad, Dekoration, Lampen, Fenster & Türen, Sensoren. Ein Objekt kann in mehreren Kategorien stehen.
   - Möbel: Sofa, L-Couch (Ecke links/rechts), Sessel, Klavier, Fernseher, Aquarium, Dartscheibe, Hundekörbchen, Teppich, Doppel-/Einzelbett, Nachttisch, Kommode, Kleiderschrank, Wandspiegel, Küchenzeile, Hängeschrank, Kühlschrank, Gasgrill, Esstisch, runder Tisch, Couchtisch, Beistelltisch, Schreibtisch, Stuhl, Regal, Lowboard, Quader, Bürostuhl, Bildschirm, 3D-Drucker, Badewanne, Dusche, WC, Waschbecken, Waschmaschine, Wandregal (einfaches Brett), Fensterbank
+  - LED-Lichterkette mit beliebig vielen Knicken (Punkte im Plan ziehen, Mittelpunkt anklicken = neuer Knick), Solarpanel mit einstellbarer Neigung
   - Heizung: Heizkörper und Badheizkörper; mit einer `climate`-Entität glühen sie beim Heizen (`hvac_action: heating`)
   - Smart Speaker: Echo Dot (3. Gen), Echo Dot (4./5. Gen), Echo (4. Gen), Echo Studio; der Lichtring leuchtet, solange der Mediaplayer abspielt
   - Pflanzen und Deko: Zimmerpflanze, Drachenbaum, Monstera, Palme, Bogenhanf, Kaktus, Tischpflanze, Vase, Wandbild
@@ -28,7 +29,8 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 - **Ansichten**: Editor, Split (2D-Editor und 3D nebeneinander, 3D aktualisiert sich beim Zeichnen), 3D und Live.
 - **Mehrere Etagen** mit eigener Bodenhöhe, Wandhöhe und Wandstärke. In 3D einzeln oder alle gestapelt.
 - **Mehrere Grundrisse**, Export und Import als JSON, **Import aus NeonPlan 3D**, Rückgängig/Wiederholen, automatisches Speichern.
-- **Oberfläche** im Design von Plan (Navy, Akzent Türkis, Systemschrift), in Hell und Dunkel. Die 3D-Szene: leuchtende Wand-Oberkanten, Farbverläufe auf Wänden, Böden und Möbeln, Kantenglättung und Glüheffekt; alternativ ein heller Look.
+- **Oberfläche** im Design von Plan (Navy, Akzent Türkis, Systemschrift), in Hell und Dunkel. Die 3D-Szene schwebt im Neon-Look im Weltraum (Sternenhimmel, Nebel, auslaufende Bodenplatte): leuchtende Wand-Oberkanten, Farbverläufe auf Wänden, Böden und Möbeln, Kantenglättung und Glüheffekt; alternativ ein heller Look.
+- **Raum-Steuerung**: Ein Raum in der 3D- oder Live-Ansicht (oder sein Chip in der Raumleiste) öffnet rechts ein Panel mit allem, was im Raum steckt: Temperatur, Luftfeuchte, CO₂, Anwesenheit, Lampen mit Helligkeit, Rollos mit Position, Heizung/Klima (Soll-Temperatur), Medien (Play/Pause, Lautstärke), Schalter, Fenster/Türen und weitere Sensoren. Quelle: Objekte im Raum, Fenster/Türen an seinen Wänden, Anwesenheit/Rollo des Raums und alle Entitäten seines Home-Assistant-Bereichs.
 - **Raumleiste** über dem Plan: alle Räume als Chips (mit Anzeige für eingeschaltete Lampen und Anwesenheit). Ein Klick fährt 2D- und 3D-Ansicht an den Raum heran, „Alle“ zeigt wieder den ganzen Plan. In der Dashboard-Karte per Option „Raumleiste anzeigen“.
 - **Schnell auch bei vielen Objekten**: Statische Möbel werden je Material zu wenigen Meshes gebündelt (300 Möbel: rund 1300 → 160 Draw-Calls), beim Bearbeiten wird nur das geänderte Objekt neu gebaut, und Zustandsänderungen fremder Entitäten lösen kein Neuzeichnen mehr aus. Ruckelt die 3D-Ansicht dauerhaft, senkt sie bei Qualität „Automatisch“ selbst die Auflösung.
 - **Einstellbar** im Editor unter „Plan“: bunte Böden (jeder Raum in seiner Farbe, Standard: alle Räume gleich) und Konturen an Möbeln (aus, dezent, kräftig). In der 3D-Ansicht schaltet „Wände“ zwischen voller Höhe, niedrig und aus.
@@ -41,6 +43,8 @@ Eigener 3D-Grundriss für Home Assistant: Wohnung zeichnen oder Grundriss als Bi
 ![Split-Ansicht](docs/split.jpg)
 
 ![Bibliothek](docs/bibliothek.jpg)
+
+![Raum-Steuerung](docs/raumsteuerung.jpg)
 
 ## Installation (HACS)
 
@@ -107,6 +111,7 @@ fill: false           # true = ganze Höhe (Panel-Ansicht)
 labels: true          # Raumnamen
 switcher: true        # Umschalter 2D/3D + Etage
 rooms: false          # Raumleiste: Klick auf einen Raum zoomt dorthin
+room_panel: true      # Raum antippen öffnet die Raum-Steuerung
 tap_action: toggle    # toggle | more-info | none
 ```
 
